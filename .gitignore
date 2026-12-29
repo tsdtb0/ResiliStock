@@ -9,12 +9,8 @@ __pycache__/
 .env.*
 *.db
 *.sqlite*
-data/raw/*
-!data/raw/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
-results/*
-!results/.gitkeep
+/data/
+/results/
 .streamlit/secrets.toml
 .vscode/
 .idea/
