@@ -103,6 +103,10 @@ with overview:
             check = pd.read_csv(folder/"sensitivity.csv")
             st.dataframe(check.groupby("variant")[["cost","fill","fill_a","delta_cost","delta_fill_pp"]].mean())
             st.caption("按基准毛利统一估值，影子价格仅参与选单。")
+    if folder == root/"examples"/"uci":
+        with st.expander("跨情景复盘 · 全部预算与服务目标"):
+            for name in ("budgets.svg", "service.svg"):
+                st.image((root/"docs"/"figures"/name).read_text(encoding="utf-8"))
 with stock:
     if (folder/"health.csv").is_file():
         health = view("health",True).sort_values("lost",ascending=False)

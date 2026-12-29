@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 686" role="img">
+<title>哪些情景能同时降低成本、改善供货？</title>
+<g font-family="Inter,system-ui,Noto Sans CJK SC,Microsoft YaHei,sans-serif">
+<rect x="0" y="0" width="1160" height="686" rx="18" fill="#f5f8fa"/>
+<text x="36" y="42" text-anchor="start" font-size="16" font-weight="700" fill="#066f62">RESILISTOCK    /    UCI ONLINE RETAIL II</text>
+<text x="1120" y="42" text-anchor="end" font-size="16" font-weight="500" fill="#496579">30 SKU    /    30 组配对模拟</text>
+<text x="36" y="90" text-anchor="start" font-size="31" font-weight="700" fill="#122e42">哪些情景能同时降低成本、改善供货？</text>
+<text x="36" y="126" text-anchor="start" font-size="18" font-weight="400" fill="#496579">P3 协同优化相对 P1 固定目标的变化　·　上行为相关成本，下行为满足率差值</text>
+<text x="398" y="176" text-anchor="middle" font-size="18" font-weight="700" fill="#122e42">周预算 50%</text>
+<text x="688" y="176" text-anchor="middle" font-size="18" font-weight="700" fill="#122e42">周预算 75%</text>
+<text x="978" y="176" text-anchor="middle" font-size="18" font-weight="700" fill="#122e42">周预算 100%</text>
+<text x="37" y="236" text-anchor="start" font-size="19" font-weight="600" fill="#122e42">正常运营</text>
+<rect x="258" y="192" width="280" height="76" rx="10" fill="#fbe7dd"/>
+<text x="398" y="223" text-anchor="middle" font-size="22" font-weight="700" fill="#ab452c">£+1,405.02</text>
+<text x="398" y="251" text-anchor="middle" font-size="17" font-weight="500" fill="#ab452c">+14.43 个百分点</text>
+<rect x="548" y="192" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="688" y="223" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-1,643.64</text>
+<text x="688" y="251" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+22.63 个百分点</text>
+<rect x="838" y="192" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="978" y="223" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-3,312.21</text>
+<text x="978" y="251" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+28.25 个百分点</text>
+<text x="37" y="322" text-anchor="start" font-size="19" font-weight="600" fill="#122e42">A 停接新单</text>
+<rect x="258" y="278" width="280" height="76" rx="10" fill="#fbe7dd"/>
+<text x="398" y="309" text-anchor="middle" font-size="22" font-weight="700" fill="#ab452c">£+1,105.14</text>
+<text x="398" y="337" text-anchor="middle" font-size="17" font-weight="500" fill="#ab452c">+12.84 个百分点</text>
+<rect x="548" y="278" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="688" y="309" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-1,684.22</text>
+<text x="688" y="337" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+21.03 个百分点</text>
+<rect x="838" y="278" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="978" y="309" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-3,579.02</text>
+<text x="978" y="337" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+26.99 个百分点</text>
+<text x="37" y="408" text-anchor="start" font-size="19" font-weight="600" fill="#122e42">重点商品需求激增</text>
+<rect x="258" y="364" width="280" height="76" rx="10" fill="#fbe7dd"/>
+<text x="398" y="395" text-anchor="middle" font-size="22" font-weight="700" fill="#ab452c">£+1,420.04</text>
+<text x="398" y="423" text-anchor="middle" font-size="17" font-weight="500" fill="#ab452c">+12.22 个百分点</text>
+<rect x="548" y="364" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="688" y="395" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-1,537.70</text>
+<text x="688" y="423" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+20.96 个百分点</text>
+<rect x="838" y="364" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="978" y="395" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-3,615.67</text>
+<text x="978" y="423" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+27.99 个百分点</text>
+<text x="37" y="494" text-anchor="start" font-size="19" font-weight="600" fill="#122e42">普通运输延迟</text>
+<rect x="258" y="450" width="280" height="76" rx="10" fill="#fbe7dd"/>
+<text x="398" y="481" text-anchor="middle" font-size="22" font-weight="700" fill="#ab452c">£+1,958.81</text>
+<text x="398" y="509" text-anchor="middle" font-size="17" font-weight="500" fill="#ab452c">+16.31 个百分点</text>
+<rect x="548" y="450" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="688" y="481" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-1,922.39</text>
+<text x="688" y="509" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+24.64 个百分点</text>
+<rect x="838" y="450" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="978" y="481" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-3,445.27</text>
+<text x="978" y="509" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+29.77 个百分点</text>
+<text x="37" y="580" text-anchor="start" font-size="19" font-weight="600" fill="#122e42">复合风险</text>
+<rect x="258" y="536" width="280" height="76" rx="10" fill="#fbe7dd"/>
+<text x="398" y="567" text-anchor="middle" font-size="22" font-weight="700" fill="#ab452c">£+1,980.70</text>
+<text x="398" y="595" text-anchor="middle" font-size="17" font-weight="500" fill="#ab452c">+18.26 个百分点</text>
+<rect x="548" y="536" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="688" y="567" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-1,440.21</text>
+<text x="688" y="595" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+18.30 个百分点</text>
+<rect x="838" y="536" width="280" height="76" rx="10" fill="#dbf0eb"/>
+<text x="978" y="567" text-anchor="middle" font-size="22" font-weight="700" fill="#066f62">£-3,846.48</text>
+<text x="978" y="595" text-anchor="middle" font-size="17" font-weight="500" fill="#066f62">+27.31 个百分点</text>
+<text x="37" y="658" text-anchor="start" font-size="17" font-weight="400" fill="#496579">青色表示平均成本下降且满足率不降，橙色表示至少一项未改善。需求来自历史销量，供给与库存为模拟。</text>
+</g></svg>
