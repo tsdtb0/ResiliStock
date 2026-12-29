@@ -1,0 +1,33 @@
+name: ResiliStock checks
+on:
+  push:
+    branches: [main, research/uci-study]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python check_environment.py
+      - run: python -m unittest discover -s tests -v
+      - run: python run.py --skus 3 --scenes S0 S1 --name smoke
+      - run: python review.py results/smoke
+      - run: python compare.py examples/demo examples/split
