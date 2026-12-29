@@ -10,8 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def write_report(out, meta, table, orders, opts):
-    label = "全模拟教学实验" if meta["source"] == "demo" else "UCI 交易代理需求与模拟供应实验"
+    label = "合成数据实验" if meta["source"] == "demo" else "UCI 交易代理需求与模拟供应实验"
     cfg = meta["config"]
+    if cfg.get("service_penalty", 0):
+        label += f"，服务目标 {cfg.get('service_target', .9):.0%}，超额缺货影子价格 £{cfg['service_penalty']}/件"
     if cfg.get("split_bc"):
         label += "，增设 B+C 拆单候选"
     chunks = [
@@ -50,8 +52,8 @@ def write_report(out, meta, table, orders, opts):
             f"选预计减少损失最多的一项。{pick.date}，{pick.scenario}，商品 {pick.sku}，"
             f"在手 {pick.stock} 件，在途 {pick.inbound} 件。选择 A / B / C 各购 "
             f"{int(pick.a)} / {int(pick.b)} / {int(pick.c)} 件，采购支出 £{pick.spend:.2f}。"
-            f"与当周不采购相比，模型预计未来 28 天相关成本减少 £{pick.vs_skip:.2f}。"
-            "该值取自下单时的模拟，实际回测请在 inventory.csv 中核对到货与缺货。"])
+            f"与当周不采购相比，模型预计未来 28 天规划目标值减少 £{pick.vs_skip:.2f}。"
+            "该值包含启用的服务惩罚。到货与缺货可在本地批次的 inventory.csv 中核对。"])
     chunks.extend(["", "## 适用边界与复核", "",
         f"- 周预算按训练期预计周采购额 £{meta['normal_spend']:,.2f} 乘预算比例计算。复合风险期间另降 20%。",
         f"- 模拟事件窗口为 {meta['event_start']} 至 {meta['event_last']}，正常情景除外。恢复指事件结束后滚动 7 日满足率首次达到 {cfg['recovery_target']:.0%}。未恢复的单独统计。",
