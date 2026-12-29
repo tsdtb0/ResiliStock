@@ -1,0 +1,63 @@
+{
+  "source": "demo",
+  "source_file": null,
+  "source_sha256": null,
+  "backend": "scipy",
+  "versions": {
+    "python": "3.12.16",
+    "scipy": "1.17.0",
+    "numpy": "2.3.5",
+    "pandas": "2.2.3"
+  },
+  "config": {
+    "seed": 20261229,
+    "n_sku": 30,
+    "start": "2010-12-01",
+    "validation": "2011-06-01",
+    "test": "2011-08-01",
+    "end": "2011-11-30",
+    "min_active_days": 12,
+    "cost_share": 0.6,
+    "holding_rate": 0.25,
+    "loss_factor": 1.0,
+    "starting_days": 18,
+    "event_offset": 28,
+    "event_days": 14,
+    "recovery_target": 0.95,
+    "planning_draws": 6,
+    "mip_gap": 0.005,
+    "suppliers": {
+      "A": {
+        "factor": 1.0,
+        "lead": 14,
+        "on_time": 0.85,
+        "capacity_share": 1.0
+      },
+      "B": {
+        "factor": 1.1,
+        "lead": 7,
+        "on_time": 0.97,
+        "capacity_share": 0.55
+      },
+      "C": {
+        "factor": 1.35,
+        "lead": 2,
+        "on_time": 0.99,
+        "capacity_share": 0.25
+      }
+    },
+    "split_bc": true
+  },
+  "budgets": [
+    0.75
+  ],
+  "scenes": [
+    "S1"
+  ],
+  "repeats": 30,
+  "detail_seed": 20261229,
+  "normal_spend": 8743.570384615385,
+  "calendar_days": 122,
+  "event_start": "2011-08-29",
+  "event_last": "2011-09-11"
+}

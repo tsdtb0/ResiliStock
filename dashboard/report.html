@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ResiliStock 采购与库存复盘</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#152e38;--faint:#536c73;--accent:#006e61;--line:#d9e3e4;--green:#008678;--bg:#f3f6f5;--orange:#a54b17}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1160px,93%);margin:auto}header{background:#11343d;color:white}
+header>div,.hbox,nav,section .top,.left,.switch,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header>div{padding:16px 0}header strong{font-size:20px;letter-spacing:-.45px}header small{color:#bce5de;font-size:13px}.mark{color:#6be1c0;font-size:23px;line-height:1}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3vw,32px);letter-spacing:-.6px;font-weight:680}h2{font-size:18px;font-weight:650}p,.muted,footer{color:var(--faint);font-size:13px}nav{padding:26px 0 18px}button,select,input{font:inherit;color:var(--ink);background:white;border-radius:7px;border:1px solid #c5d3d5;padding:8px 12px}button,select{cursor:pointer}button:hover{border-color:var(--accent)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #75c5ba}
+nav label,.ctl{display:grid;gap:4px;color:var(--faint);font-size:13px}.switch{border:1px solid #c5d3d5;padding:3px;gap:2px;background:white;border-radius:8px}.switch button{border:0;padding:5px 12px;font-weight:600}.switch button[aria-pressed="true"]{background:#076b61;color:white}
+.notice{padding:10px 14px;border-left:3px solid var(--accent);background:#e0f0eb;color:#205149;line-height:1.7}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}.stat,section{background:white;border:1px solid var(--line);border-radius:12px;padding:18px 20px}.stat b{display:block;font-size:clamp(22px,2.8vw,31px);line-height:1.65;letter-spacing:-.8px}.stat small{font-size:12px;color:var(--faint)}
+section{margin-bottom:16px}.top{margin-bottom:12px}.top p{margin-top:3px}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right}th,td{padding:11px 12px;border-bottom:1px solid #e6eced}th{font-size:12px;font-weight:500;color:var(--faint);background:#f4f7f7}td:first-child,th:first-child{text-align:left}td:first-child{font-weight:600}tbody tr:last-child td{border-bottom:0}.chosen td{background:#edf8f4;color:#086157;font-weight:600}.legend{justify-content:start;gap:15px;font-size:12px}.dot{width:9px;height:9px;display:inline-block;border-radius:50%;margin-right:6px}.legend span{white-space:nowrap}
+canvas{display:block;width:100%;height:240px}.bad{color:var(--orange)!important}.good{color:var(--accent)!important}
+#hint{min-height:23px;display:block;font-size:13px;color:var(--faint)}.detail{max-height:400px;overflow:auto}.detail th{position:sticky;top:0}.ledger{padding:10px 12px;background:#f3f6f5;border-radius:7px;margin-bottom:12px}.ledger b{color:var(--accent)}.foot{margin-top:12px}footer{padding:0 0 28px}#nojs{padding:40px}input[type=checkbox]{accent-color:var(--accent)}label{cursor:pointer}
+@media(max-width:800px){.stats{grid-template-columns:1fr 1fr;gap:8px}.stat,section{padding:14px}.stat b{font-size:24px}.stat small{font-size:11px}nav{padding:18px 0 14px}.left{gap:10px}.stat p{font-size:12px}td,th{padding:9px 10px}canvas{height:210px}header strong{font-size:18px}.hbox{gap:8px}.switch button{padding:5px 9px}#scene{max-width:185px}.top .left{width:100%;justify-content:start}footer{font-size:12px}}
+@media print{body{background:white}section,.stats{break-inside:avoid}.detail{max-height:none}.scroll{overflow:visible}button:not([aria-pressed=true]){display:none}}
+</style>
+</head>
+<body>
+<header><div><div class="left"><span class="mark" aria-hidden="true">▥</span><strong>ResiliStock</strong></div><small id="source"></small></div></header>
+<noscript><p id="nojs">请在允许 JavaScript 的本地浏览器打开，或查看同目录的 report.md。</p></noscript>
+<main>
+<nav><div><h1>采购与库存复盘</h1><p id="meta"></p></div>
+<div class="left"><div class="ctl">周采购预算比例<div class="switch" id="budgets" role="group" aria-label="周采购预算比例"></div></div>
+<label>风险情景<select id="scene"></select></label></div></nav>
+<div class="notice" id="message" aria-live="polite"></div>
+<div class="stats" id="stats"></div>
+<section><div class="top"><div><h2>三种补货策略</h2><p>同一行展示平均表现和较差情形。成本 P90 越低越好，满足率 P10 越高越好。</p></div></div>
+<div class="scroll"><table><thead><tr><th>策略</th><th>相关成本</th><th>成本 P90</th><th>满足率</th><th>满足率 P10</th><th>A 类满足率</th><th>平均库存金额</th><th>恢复组数</th></tr></thead><tbody id="comparison"></tbody></table></div>
+<p class="foot">相关成本 = 库存持有费 + 缺货损失 + 采购溢价。采购支出另作预算校验。恢复组数按事件结束后的滚动 7 日满足率计算。</p></section>
+<section><div class="top"><div><h2>滚动 7 日需求满足率</h2><p id="period"></p></div><div class="legend" id="legend"></div></div>
+<canvas id="chart" role="img" aria-label="三种策略滚动七日满足率折线图"></canvas><div id="hint"></div></section>
+<section><div class="top"><div><h2>协同优化的每周采购清单</h2><p>下单时点的库存与采购分配，数量单位为件。</p></div><div class="left"><label><input id="empty" type="checkbox"> 含未下单商品</label><select aria-label="选择采购日期" id="date"></select></div></div>
+<div class="ledger" id="ledger"></div>
+<div class="scroll detail"><table><thead><tr><th>SKU</th><th>在手</th><th>在途</th><th>日预测</th><th>A 低价</th><th>B 稳定</th><th>C 应急</th><th>采购支出</th><th>预计减少损失</th></tr></thead><tbody id="list"></tbody></table></div>
+<p class="foot">预计减少损失来自该商品与本周不下单的 28 天前瞻成本差。各项预计值之间存在预算和产能竞争，不能当成已实现的企业节省。</p></section>
+<footer id="footer"></footer>
+</main>
+<script id="payload" type="application/json">__DATA_JSON__</script>
+<script>
+const D=JSON.parse(document.getElementById('payload').textContent),M=D.meta,C=M.config;
+const $=id=>document.getElementById(id), money=(x,f=0)=>x==null?'—':'£'+x.toLocaleString('en-GB',{minimumFractionDigits:f,maximumFractionDigits:f}),pct=(x,n=1)=>x==null?'—':(100*x).toFixed(n)+'%';
+const colours=['#627892','#bf6927','#008576'],P=Object.keys(D.policies);
+let b=M.budgets.includes(.75) ? .75 : M.budgets[0],s=M.scenes.includes('S1')?'S1':M.scenes[0],curves=[],ws=[],idx=-1;
+const dateAt=i=>new Date(Date.parse(C.test+'T00:00:00Z')+i*86400000).toISOString().slice(0,10);
+const htmlRow=(cols,cls='')=>'<tr class="'+cls+'">'+cols.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+$('source').textContent=(M.source==='demo'?'全模拟数据':'UCI 销量代理需求 · 供给模拟')+(C.split_bc?'　/　B+C 拆单对照':'')+'　/　GBP';
+$('meta').textContent=C.test+' 至 '+C.end+'　·　'+C.n_sku+' 种商品　·　每组 '+M.repeats+' 次配对试验';
+$('footer').textContent='周预算基准为训练期预计采购额 '+money(M.normal_spend,2)+'。首轮明细使用种子 '+M.detail_seed+'。恢复门槛为 '+pct(C.recovery_target,0)+'。所有采购与供应参数均为研究假设，未计完整会计成本。';
+M.budgets.forEach(v=>{const el=document.createElement('button');el.textContent=pct(v,0);el.onclick=()=>{b=v;update()};$('budgets').append(el)});
+M.scenes.forEach(x=>$('scene').add(new Option(D.scenarios[x],x)));$('scene').value=s;
+$('scene').onchange=()=>{s=$('scene').value;update()};$('empty').onchange=showOrders;$('date').onchange=showOrders;
+$('legend').innerHTML=P.map((p,i)=>'<span><i class="dot" style="background:'+colours[i]+'"></i>'+D.policies[p]+'</span>').join('');
+function update(){
+ [...$('budgets').children].forEach((el,i)=>el.setAttribute('aria-pressed',String(M.budgets[i]===b)));
+ const rows=P.map(p=>D.summary.find(r=>Math.abs(r.budget_ratio-b)<1e-8 && r.scenario===s && r.policy===p));
+ const x=rows[2],delta=x.delta_fill_pp;
+ $('message').textContent='协同优化相对固定目标，平均相关成本'+(x.delta_cost<0?'减少 ':x.delta_cost>0?'增加 ':'持平 ')+money(Math.abs(x.delta_cost),2)+'，整体满足率'+(delta<0?'下降 ':delta>0?'上升 ':'持平 ')+Math.abs(delta).toFixed(2)+' 个百分点。'+(x.delta_cost<0&&delta<0?'节省成本伴随供货损失，请先确认服务要求。':'')+(M.repeats===1?' 当前仅有一次调试结果。':'');
+ const cells=[['协同优化相关成本',money(x.total_cost),'含缺货损失 '+money(x.lost_margin)],['需求数量满足率',pct(x.fill,2),'A 类商品 '+pct(x.fill_a,2)],['平均库存金额',money(x.avg_inventory),'按固定参考采购价计算'],['应急采购占比',pct(x.emergency,2),'应急采购件数 ÷ 总采购件数']];
+ $('stats').innerHTML=cells.map(([l,v,t])=>'<div class="stat"><p>'+l+'</p><b>'+v+'</b><small>'+t+'</small></div>').join('');
+ $('comparison').innerHTML=rows.map(r=>htmlRow([D.policies[r.policy],money(r.total_cost),money(r.cost_p90),pct(r.fill,2),pct(r.fill_p10,2),pct(r.fill_a,2),money(r.avg_inventory),s==='S0'?'不适用':r.recovered+' / '+r.n],r.policy==='P3'?'chosen':'')).join('');
+ curves=P.map(p=>D.curves.find(a=>a.b===b&&a.s===s&&a.p===p).v);
+ $('period').textContent='首轮明细，非多轮均值。'+(s==='S0'?'正常运营，无额外冲击。':'浅橙色区域为 '+M.event_start+' 至 '+M.event_last+'。');
+ const last=$('date').value;
+ ws=D.weeks.filter(w=>w.b===b&&w.s===s);$('date').replaceChildren();
+ ws.forEach(w=>$('date').add(new Option(w.date,w.date)));
+ if(ws.some(w=>w.date===last))$('date').value=last;
+ else if(ws.some(w=>w.date===M.event_start))$('date').value=M.event_start;
+ idx=-1;draw();showOrders()
+}
+function showOrders(){
+ const w=ws.find(x=>x.date===$('date').value);if(!w)return;
+ const rows=w.rows.filter(x=>$('empty').checked||x[7]>0);
+ $('ledger').innerHTML='当周预算 <b>'+money(w.cap,2)+'</b>　已分配 <b>'+money(w.spent,2)+'</b>　剩余 <b>'+money(w.cap-w.spent,2)+'</b>　显示 '+rows.length+' 种商品';
+ $('list').innerHTML=rows.map(a=>htmlRow([...a.slice(0,3),a[3].toFixed(1),...a.slice(4,7),money(a[7],2),money(a[8],2)])).join('')||'<tr><td colspan="9">该周没有新增采购。</td></tr>'
+}
+function draw(){
+ const el=$('chart'),W=el.clientWidth,H=el.clientHeight,dpr=window.devicePixelRatio||1;
+ el.width=W*dpr;el.height=H*dpr;
+ const ctx=el.getContext('2d');ctx.scale(dpr,dpr);
+ const L=43,R=W-22,T=14,B=H-30,N=curves[0].length;
+ const xx=i=>L+(i-6)/(N-7)*(R-L),yy=v=>B-(B-T)*v;
+ ctx.font='11px system-ui';ctx.textAlign='right';ctx.fillStyle='#607780';
+ for(const v of [0,.25,.5,.75,1]){const y=yy(v);ctx.fillText(pct(v,0),L-7,y+4);ctx.strokeStyle='#e2e9eb';ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(R,y);ctx.stroke()}
+ if(s!=='S0'){ctx.fillStyle='rgba(231,143,52,.13)';ctx.fillRect(xx(Math.max(6,C.event_offset-.5)),T,Math.max(0,xx(C.event_offset+C.event_days-.5)-xx(Math.max(6,C.event_offset-.5))),B-T)}
+ ctx.textAlign='center';ctx.fillStyle='#607780';
+ const ct=W<480?4:7;
+ for(let j=0;j<ct;j++){const day=Math.round(6+(N-7)*j/(ct-1));ctx.fillText(dateAt(day).slice(5),xx(day),B+20)}
+ curves.forEach((arr,j)=>{ctx.lineWidth=j===2?2.6:1.8;ctx.strokeStyle=colours[j];ctx.beginPath();let prev=false;
+ arr.forEach((v,i)=>{if(v==null){prev=false;return}if(prev)ctx.lineTo(xx(i),yy(v));else ctx.moveTo(xx(i),yy(v));prev=true});ctx.stroke()});
+ if(idx>=6){ctx.strokeStyle='#435b67';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx(idx),T);ctx.lineTo(xx(idx),B);ctx.stroke()}
+ const point=idx>=6?idx:N-1;
+ $('hint').textContent=dateAt(point)+'　'+P.map((p,j)=>D.policies[p]+' '+pct(curves[j][point])).join('　')
+}
+$('chart').onpointermove=e=>{const r=e.currentTarget.getBoundingClientRect();idx=Math.min(M.calendar_days-1,Math.max(6,Math.round(6+(M.calendar_days-7)*(e.clientX-r.left-43)/(r.width-65))));draw()};
+$('chart').onpointerleave=()=>{idx=-1;draw()};window.addEventListener('resize',draw);update();
+</script>
+</body></html>
