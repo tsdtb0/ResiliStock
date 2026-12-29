@@ -1,0 +1,4 @@
+-r requirements.txt
+PuLP==2.9.0
+streamlit>=1.36,<2
+plotly>=5.22,<7
