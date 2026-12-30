@@ -9,6 +9,7 @@ import pandas as pd
 import scipy
 from .data import load_sales, prepare, digest
 from .forecast import validate
+from .metrics import inventory_health, supplier_performance
 from .planning import market
 from .simulation import simulate, RULES, SCENES
 
@@ -64,7 +65,8 @@ def trials(jobs, workers):
 def compute(out, cfg, source, path, budgets, scenes, reps, backend, workers):
     sales, cleaning = load_sales(source, path, cfg)
     days, val, test, sku, y, daily = prepare(sales, cfg)
-    winners, accuracy = validate(y, val, test, sku)
+    extended = cfg.get("forecast_set", "extended" if source == "uci" else "basic") == "extended"
+    winners, accuracy = validate(y, val, test, sku, extended)
     m = market(sku, cfg)
     data = (days, test, y, m, winners)
     print(f"{source} / {len(sku)} SKU / {len(days)-test} 个测试日 / {reps} 组随机数", flush=True)
@@ -88,6 +90,7 @@ def compute(out, cfg, source, path, budgets, scenes, reps, backend, workers):
         import pulp
         versions["pulp"] = pulp.__version__
     meta = dict(source=source, source_file=path.name if source=="uci" else None,
+                forecast_models=accuracy.model.unique().tolist(),
                 source_sha256=digest(path) if source=="uci" else None,
                 backend=backend, versions=versions, config=cfg, budgets=budgets, scenes=scenes,
                 repeats=reps, detail_seed=cfg["seed"], normal_spend=m.normal_spend/100,
@@ -101,6 +104,8 @@ def compute(out, cfg, source, path, budgets, scenes, reps, backend, workers):
     suppliers["weekly_cap"] = m.capacity
     tables = {"sales":daily, "products":sku.reset_index(), "suppliers":suppliers, "cleaning":cleaning,
               "forecasts":accuracy, "runs":pairs, "summary":summary, **detail}
+    tables["health"] = inventory_health(tables["inventory"], tables["products"])
+    tables["performance"] = supplier_performance(tables["orders"], suppliers, meta)
     with sqlite3.connect(out / "resilistock.db") as db:
         for name, frame in tables.items():
             frame.to_csv(out / f"{name}.csv", index=False, encoding="utf-8-sig", float_format="%.8f")

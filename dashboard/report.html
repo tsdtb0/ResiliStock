@@ -37,8 +37,8 @@ canvas{display:block;width:100%;height:240px}.bad{color:var(--orange)!important}
 <canvas id="chart" role="img" aria-label="三种策略滚动七日满足率折线图"></canvas><div id="hint"></div></section>
 <section><div class="top"><div><h2>协同优化的每周采购清单</h2><p>下单时点的库存与采购分配，数量单位为件。</p></div><div class="left"><label><input id="empty" type="checkbox"> 含未下单商品</label><select aria-label="选择采购日期" id="date"></select></div></div>
 <div class="ledger" id="ledger"></div>
-<div class="scroll detail"><table><thead><tr><th>SKU</th><th>在手</th><th>在途</th><th>日预测</th><th>A 低价</th><th>B 稳定</th><th>C 应急</th><th>采购支出</th><th>预计减少损失</th></tr></thead><tbody id="list"></tbody></table></div>
-<p class="foot">预计减少损失来自该商品与本周不下单的 28 天前瞻成本差。各项预计值之间存在预算和产能竞争，不能当成已实现的企业节省。</p></section>
+<div class="scroll detail"><table><thead><tr><th>SKU</th><th>在手</th><th>在途</th><th>日预测</th><th>A 低价</th><th>B 稳定</th><th>C 应急</th><th>采购支出</th><th>规划目标降幅</th></tr></thead><tbody id="list"></tbody></table></div>
+<p class="foot">规划目标降幅来自该商品与本周不下单的 28 天前瞻成本差。各项预计值之间存在预算和产能竞争，不能当成已实现的企业节省。</p></section>
 <footer id="footer"></footer>
 </main>
 <script id="payload" type="application/json">__DATA_JSON__</script>
@@ -49,9 +49,9 @@ const colours=['#627892','#bf6927','#008576'],P=Object.keys(D.policies);
 let b=M.budgets.includes(.75) ? .75 : M.budgets[0],s=M.scenes.includes('S1')?'S1':M.scenes[0],curves=[],ws=[],idx=-1;
 const dateAt=i=>new Date(Date.parse(C.test+'T00:00:00Z')+i*86400000).toISOString().slice(0,10);
 const htmlRow=(cols,cls='')=>'<tr class="'+cls+'">'+cols.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
-$('source').textContent=(M.source==='demo'?'全模拟数据':'UCI 销量代理需求 · 供给模拟')+(C.split_bc?'　/　B+C 拆单对照':'')+'　/　GBP';
+$('source').textContent=(M.source==='demo'?'全模拟数据':'UCI 销量代理需求 · 供给模拟')+(C.service_penalty?'　/　服务目标 '+pct(C.service_target??.9,0)+' · £'+C.service_penalty+'/件':'')+(C.split_bc?'　/　B+C 拆单对照':'')+'　/　GBP';
 $('meta').textContent=C.test+' 至 '+C.end+'　·　'+C.n_sku+' 种商品　·　每组 '+M.repeats+' 次配对试验';
-$('footer').textContent='周预算基准为训练期预计采购额 '+money(M.normal_spend,2)+'。首轮明细使用种子 '+M.detail_seed+'。恢复门槛为 '+pct(C.recovery_target,0)+'。所有采购与供应参数均为研究假设，未计完整会计成本。';
+$('footer').textContent='周预算基准为训练期预计采购额 '+money(M.normal_spend,2)+'。首轮明细使用种子 '+M.detail_seed+'。恢复门槛为 '+pct(C.recovery_target,0)+'。所有采购与供应参数均为研究假设，未计完整会计成本。'+(M.source==='uci'?' 销量来源：Chen (2012), Online Retail II, doi:10.24432/C5CG6D, CC BY 4.0，已筛选并按日汇总。':'');
 M.budgets.forEach(v=>{const el=document.createElement('button');el.textContent=pct(v,0);el.onclick=()=>{b=v;update()};$('budgets').append(el)});
 M.scenes.forEach(x=>$('scene').add(new Option(D.scenarios[x],x)));$('scene').value=s;
 $('scene').onchange=()=>{s=$('scene').value;update()};$('empty').onchange=showOrders;$('date').onchange=showOrders;

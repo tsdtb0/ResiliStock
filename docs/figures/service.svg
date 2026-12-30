@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 648" role="img">
+<title>应急采购与服务目标的代价</title>
+<g font-family="Inter,system-ui,Noto Sans CJK SC,Microsoft YaHei,sans-serif">
+<rect x="0" y="0" width="1160" height="648" rx="18" fill="#f5f8fa"/>
+<text x="36" y="42" text-anchor="start" font-size="16" font-weight="700" fill="#066f62">RESILISTOCK    /    UCI ONLINE RETAIL II</text>
+<text x="1120" y="42" text-anchor="end" font-size="16" font-weight="500" fill="#496579">30 SKU    /    30 组配对模拟</text>
+<text x="36" y="90" text-anchor="start" font-size="31" font-weight="700" fill="#122e42">应急采购与服务目标的代价</text>
+<text x="36" y="126" text-anchor="start" font-size="18" font-weight="400" fill="#496579">A 停接新单 14 天　·　75% 预算　·　同一组随机数，只改变 P3 的一项设置</text>
+<text x="38" y="178" text-anchor="start" font-size="17" font-weight="600" fill="#496579">方案</text>
+<text x="340" y="178" text-anchor="start" font-size="17" font-weight="600" fill="#496579">整体满足率</text>
+<text x="760" y="178" text-anchor="end" font-size="17" font-weight="600" fill="#496579">A 类满足率</text>
+<text x="947" y="178" text-anchor="end" font-size="17" font-weight="600" fill="#496579">相关成本</text>
+<text x="1110" y="178" text-anchor="end" font-size="17" font-weight="600" fill="#496579">恢复次数</text>
+<rect x="28" y="194" width="1104" height="49" rx="6" fill="#ffffff"/>
+<text x="39" y="226" text-anchor="start" font-size="18" font-weight="600" fill="#122e42">基准方案</text>
+<rect x="292" y="212" width="210" height="14" rx="5" fill="#e3e9ee"/>
+<rect x="292" y="212" width="157.16473612" height="14" rx="5" fill="#066f62"/>
+<text x="597" y="226" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">74.84%</text>
+<text x="760" y="226" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">80.91%</text>
+<text x="947" y="226" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">£8,436.54</text>
+<text x="1110" y="226" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">21 / 30</text>
+<rect x="28" y="248" width="1104" height="49" rx="6" fill="#ffffff"/>
+<text x="39" y="280" text-anchor="start" font-size="18" font-weight="600" fill="#122e42">只用 MA28 与 SES</text>
+<rect x="292" y="266" width="210" height="14" rx="5" fill="#e3e9ee"/>
+<rect x="292" y="266" width="154.4508007" height="14" rx="5" fill="#066f62"/>
+<text x="597" y="280" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">73.55%</text>
+<text x="760" y="280" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">83.06%</text>
+<text x="947" y="280" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">£8,283.34</text>
+<text x="1110" y="280" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">13 / 30</text>
+<rect x="28" y="302" width="1104" height="49" rx="6" fill="#ffffff"/>
+<text x="39" y="334" text-anchor="start" font-size="18" font-weight="600" fill="#122e42">关闭应急供货</text>
+<rect x="292" y="320" width="210" height="14" rx="5" fill="#e3e9ee"/>
+<rect x="292" y="320" width="155.19493961999999" height="14" rx="5" fill="#066f62"/>
+<text x="597" y="334" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">73.90%</text>
+<text x="760" y="334" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">80.70%</text>
+<text x="947" y="334" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">£8,403.41</text>
+<text x="1110" y="334" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">13 / 30</text>
+<rect x="28" y="356" width="1104" height="49" rx="6" fill="#ffffff"/>
+<text x="39" y="388" text-anchor="start" font-size="18" font-weight="600" fill="#122e42">缺货权重 × 0.5</text>
+<rect x="292" y="374" width="210" height="14" rx="5" fill="#e3e9ee"/>
+<rect x="292" y="374" width="151.46400486" height="14" rx="5" fill="#066f62"/>
+<text x="597" y="388" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">72.13%</text>
+<text x="760" y="388" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">80.37%</text>
+<text x="947" y="388" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">£8,533.86</text>
+<text x="1110" y="388" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">4 / 30</text>
+<rect x="28" y="410" width="1104" height="49" rx="6" fill="#ffffff"/>
+<text x="39" y="442" text-anchor="start" font-size="18" font-weight="600" fill="#122e42">缺货权重 × 1.5</text>
+<rect x="292" y="428" width="210" height="14" rx="5" fill="#e3e9ee"/>
+<rect x="292" y="428" width="158.91563548" height="14" rx="5" fill="#066f62"/>
+<text x="597" y="442" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">75.67%</text>
+<text x="760" y="442" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">81.06%</text>
+<text x="947" y="442" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">£8,463.16</text>
+<text x="1110" y="442" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">19 / 30</text>
+<rect x="28" y="464" width="1104" height="49" rx="6" fill="#ffffff"/>
+<text x="39" y="496" text-anchor="start" font-size="18" font-weight="600" fill="#122e42">允许 B+C 拆单</text>
+<rect x="292" y="482" width="210" height="14" rx="5" fill="#e3e9ee"/>
+<rect x="292" y="482" width="156.76402455000002" height="14" rx="5" fill="#066f62"/>
+<text x="597" y="496" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">74.65%</text>
+<text x="760" y="496" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">80.81%</text>
+<text x="947" y="496" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">£8,437.94</text>
+<text x="1110" y="496" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">19 / 30</text>
+<rect x="28" y="518" width="1104" height="49" rx="6" fill="#dcefe9"/>
+<text x="39" y="550" text-anchor="start" font-size="18" font-weight="600" fill="#122e42">服务软目标 90%</text>
+<rect x="292" y="536" width="210" height="14" rx="5" fill="#e3e9ee"/>
+<rect x="292" y="536" width="172.65854907" height="14" rx="5" fill="#066f62"/>
+<text x="597" y="550" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">82.22%</text>
+<text x="760" y="550" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">76.65%</text>
+<text x="947" y="550" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">£9,304.58</text>
+<text x="1110" y="550" text-anchor="end" font-size="18" font-weight="600" fill="#122e42">29 / 30</text>
+<text x="37" y="614" text-anchor="start" font-size="17" font-weight="400" fill="#496579">所有方案用相同毛利估算缺货损失。恢复指事件结束后滚动七日满足率达到 95%，实际满足率不受硬性保证。</text>
+</g></svg>

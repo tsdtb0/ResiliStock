@@ -15,7 +15,7 @@ def digest(path):
 
 
 def generate(cfg):
-    """本地教学样本，保留间歇需求、工作日波动和几条无效交易。"""
+    """本地合成样本，保留间歇需求、工作日波动和几条无效交易。"""
     rng = np.random.default_rng(cfg["seed"])
     days = pd.date_range(cfg["start"], cfg["end"])
     n = max(48, cfg["n_sku"] + 6)

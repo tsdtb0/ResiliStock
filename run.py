@@ -21,10 +21,20 @@ def main():
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--solver", choices=["scipy","pulp"], default="scipy")
     ap.add_argument("--skus", type=int)
+    ap.add_argument("--forecast-set", choices=["basic","extended"],
+                    help="basic 使用 MA28、SES，extended 另含 Croston、SBA。默认 demo 用 basic，uci 用 extended。")
+    ap.add_argument("--service-target", type=float, help="P3 规划期满足率目标，0 至 1")
+    ap.add_argument("--service-penalty", type=float, help="超额缺货影子价格，英镑/件")
     ap.add_argument("--split-bc",action="store_true",help="为 P3 增加 B 和 C 同时下单的候选")
     ap.add_argument("--name", help="结果子目录名称，不会改写既有批次")
     args = ap.parse_args()
     cfg = json.loads(args.config.read_text(encoding="utf-8-sig"))
+    for key in ("forecast_set", "service_target", "service_penalty"):
+        if getattr(args, key) is not None:
+            cfg[key] = getattr(args, key)
+    if not (0 <= cfg.get("service_target", .9) <= 1 and
+            0 <= cfg.get("service_penalty", 0) < float("inf")):
+        ap.error("服务目标必须在 0 至 1 之间，影子价格必须是有限非负数。")
     if args.split_bc:
         cfg["split_bc"] = True
     if args.skus is not None:

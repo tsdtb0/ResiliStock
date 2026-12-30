@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 595" role="img" aria-labelledby="title desc">
+<title id="title">ResiliStock 采购决策与回测架构</title>
+<desc id="desc">交易清洗与时间隔离后，分别进行每周决策和每日履约。三种策略在相同环境下回放，结果交给审计和可视化。</desc>
+<rect width="1160" height="595" rx="22" fill="#f4f7f8"/>
+<g font-family="Inter, system-ui, Noto Sans CJK SC, Microsoft YaHei, sans-serif" fill="#173748">
+<text x="38" y="48" font-size="17" font-weight="700" letter-spacing="2" fill="#08796f">RESILISTOCK　 /　 DATA &amp; DECISIONS</text>
+<text x="38" y="94" font-size="30" font-weight="700">从销售记录到采购决策</text>
+<text x="1118" y="90" font-size="18" text-anchor="end">单仓　·　30 SKU　·　3 类供应商</text>
+<g transform="translate(38 126)">
+<rect width="336" height="191" rx="14" stroke="#d7e0e5" fill="#ffffff"/>
+<text x="21" y="40" font-size="21" font-weight="700" fill="#07776c">01　数据准备</text>
+<text x="21" y="83" font-size="17">清洗正向交易，处理跨表重叠</text><text x="21" y="114" font-size="17">按商品和自然日汇总</text>
+<path d="M21 137H315" stroke="#d9e4e6"/><text x="21" y="168" font-size="15" fill="#557181">src/data.py</text></g>
+<g transform="translate(412 126)">
+<rect width="336" height="191" rx="14" stroke="#d7e0e5" fill="#ffffff"/>
+<text x="21" y="40" font-size="21" font-weight="700" fill="#07776c">02　需求建模</text>
+<text x="21" y="83" font-size="17">训练期选品与 ABC-XYZ 分类</text><text x="21" y="114" font-size="17">验证期逐商品选预测方法</text>
+<path d="M21 137H315" stroke="#d9e4e6"/><text x="21" y="168" font-size="15" fill="#557181">src/forecast.py</text></g>
+<g transform="translate(786 126)">
+<rect width="336" height="191" rx="14" stroke="#188579" fill="#e2f4ef"/>
+<text x="21" y="40" font-size="21" font-weight="700" fill="#07776c">03　每周决策</text>
+<text x="21" y="83" font-size="17">P1 固定目标　P2 动态补货</text><text x="21" y="114" font-size="17">P3 预算与产能约束下选单</text>
+<path d="M21 137H315" stroke="#d9e4e6"/><text x="21" y="168" font-size="15" fill="#557181">src/planning.py</text></g>
+<g transform="translate(38 361)">
+<rect width="336" height="191" rx="14" stroke="#d7e0e5" fill="#ffffff"/>
+<text x="21" y="40" font-size="21" font-weight="700" fill="#07776c">06　复盘与展示</text>
+<text x="21" y="83" font-size="17">比较成本、满足率与恢复时间</text><text x="21" y="114" font-size="17">查询库存风险，导出周采购单</text>
+<path d="M21 137H315" stroke="#d9e4e6"/><text x="21" y="168" font-size="15" fill="#557181">dashboard/　·　src/publish.py</text></g>
+<g transform="translate(412 361)">
+<rect width="336" height="191" rx="14" stroke="#d7e0e5" fill="#ffffff"/>
+<text x="21" y="40" font-size="21" font-weight="700" fill="#07776c">05　配对实验与审计</text>
+<text x="21" y="83" font-size="17">预算 × 情景 × 随机种子</text><text x="21" y="114" font-size="17">SQLite 守恒、约束与配对校验</text>
+<path d="M21 137H315" stroke="#d9e4e6"/><text x="21" y="168" font-size="15" fill="#557181">src/experiment.py　·　sql/</text></g>
+<g transform="translate(786 361)">
+<rect width="336" height="191" rx="14" stroke="#188579" fill="#e2f4ef"/>
+<text x="21" y="40" font-size="21" font-weight="700" fill="#07776c">04　每日履约</text>
+<text x="21" y="83" font-size="17">收货 → 下单 → 履约 → 关账</text><text x="21" y="114" font-size="17">下周使用最新在手及在途库存</text>
+<path d="M21 137H315" stroke="#d9e4e6"/><text x="21" y="168" font-size="15" fill="#557181">src/simulation.py</text></g>
+<path stroke="#08796f" stroke-width="2.5" fill="none" d="M381 220h24l-7-7m7 7-7 7M755 220h24l-7-7m7 7-7 7M954 324v30l-7-7m7 7 7-7M779 457h-24l7-7m-7 7 7 7M405 457h-24l7-7m-7 7 7 7"/>
+</g></svg>

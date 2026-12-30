@@ -19,6 +19,8 @@ def compare(left, right):
         raise ValueError("第一个批次应使用默认方案，第二个批次应启用 --split-bc。")
     if any(a[k]!=b[k] for k in ("source","source_sha256","backend")):
         raise ValueError("输入数据或求解后端不一致。")
+    if a.get("forecast_models", ["MA28", "SES"]) != b.get("forecast_models", ["MA28", "SES"]):
+        raise ValueError("两批预测模型集合不同。")
     baseline = {k:v for k,v in a["config"].items() if k!="split_bc"}
     alternative = {k:v for k,v in b["config"].items() if k!="split_bc"}
     if baseline != alternative:

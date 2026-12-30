@@ -2,44 +2,61 @@
 
 Inventory and procurement optimization under supply disruptions and budget constraints, using Python, SQL, and operations research.
 
-**低价供应商停接新单 14 天，周预算只能覆盖正常采购需求的 75%，该优先补哪些货？** ResiliStock 模拟一家单仓零售商的采购决策。每周在三家供应商之间分配预算，每天跟踪到货、销售和缺货。
+**低价供应商暂停接单两周，预算又只能覆盖正常需求的 75%，该给哪些商品补货？** ResiliStock 用英国零售商的历史交易近似需求，对比固定目标、动态补货和多供应商联合选单，追踪每周订单怎样影响成本、供货与恢复速度。
 
-[采购案例](docs/案例复盘.md) · [完整模拟报告](examples/demo/report.md) · [模型假设](docs/业务与模型说明.md) · [验证与复现](docs/验证记录.md)
+[研究报告](docs/研究报告.md) · [真实数据回测](docs/真实数据回测.md) · [复现指南](docs/验证记录.md) · [文件索引](docs/文件索引.md)
 
-## 同一笔预算，三种选择
+## 主要结果
 
-下表来自 **30 个 SKU、30 组配对模拟**。相关成本包括持有费、缺货损失和采购溢价，全部采购支出另受预算约束。
+在上述情景的 30 组配对模拟中，协同优化相对固定目标的平均相关成本降低 **16.64%**，整体满足率从 **53.81%** 提升到 **74.84%**。同期 A 类商品满足率下降 3.67 个百分点，平均库存金额增加 £701.60。若周预算进一步降至 50%，五种情景下的成本优势均消失。
 
-| 补货策略 | 相关成本 | 整体满足率 | A 类商品满足率 | 平均库存金额 |
-| --- | ---: | ---: | ---: | ---: |
-| P1 固定目标 | £33,455.77 | **70.77%** | 71.33% | £6,335.02 |
-| P2 动态补货 | £32,562.63 | 64.48% | **80.32%** | £8,122.14 |
-| P3 协同优化 | **£29,636.10** | 69.79% | 76.82% | **£5,058.65** |
+![三档采购预算与五种风险情景的对照](docs/figures/budgets.svg)
 
-如果整体满足率至少要达到 70%，只有 P1 的均值达标。P3 的平均相关成本比 P1 低 £3,819.67，整体满足率也低了 0.98 个百分点。70% 是演示用的决策门槛，以上结果仅适用于这组[合成数据](examples/demo/summary.csv)。
+- 主实验覆盖 30 种商品、单仓、3 个模拟供应商、5 种情景、3 档预算、3 种策略，每组 30 个相同种子，共 [1,350 条回放](examples/uci/runs.csv)。
+- [210 条配对对照](examples/uci/sensitivity.csv)检验应急渠道、预测选型、缺货损失、服务软目标和拆单。相关成本只计持有费、丢失毛利与采购溢价，采购支出另受预算约束。
+- 销量来自公开交易。供应商、采购价、初始库存及中断情景均为假设，结果不能视作真实企业经营业绩。
 
-下载项目后，直接用浏览器打开 `examples/demo/dashboard.html`，选择 75% 预算、A 停接新单和 2011-08-29，查看 SKU 20001 的在途库存和采购去向。
+## 查看结果
 
-## 跑一次小实验
+下载仓库后用浏览器打开 [examples/uci/dashboard.html](examples/uci/dashboard.html)，无需安装 Python。可切换预算和情景，追踪滚动满足率，并按周查看 P3 采购分配。GitHub 文件页只展示源代码。
 
-在仓库根目录使用 Python 3.11 或 3.12 创建虚拟环境。
+需要筛选商品、比较供应商或发起新实验时，在项目根目录使用 Python 3.11 或 3.12 运行下列命令。交互页默认载入已发布的 UCI 结果。
 
-- **macOS / Linux**　依次运行 `python3 -m venv .venv` 和 `source .venv/bin/activate`。
-- **Windows PowerShell**　运行 `py -3.12 -m venv .venv`（3.11 则用 `py -3.11`），再将下方的 `python` 换成 `.\.venv\Scripts\python.exe`。
+```bash
+python -m pip install -r requirements-extra.txt
+python -m streamlit run dashboard/app.py
+```
+
+## 复现实验
+
+在已激活的虚拟环境中执行。只用基础依赖即可运行默认的 SciPy / HiGHS 求解器。
 
 ```bash
 python -m pip install -r requirements.txt
 python check_environment.py
-python run.py --skus 3 --scenes S0 S1 --name first
-python review.py results/first
+python -m unittest discover -s tests -v
+python run.py --skus 3 --scenes S0 S1 --name smoke
+python review.py results/smoke
 ```
 
-核对六项审计的 `errors` 均为 0，再打开 `results/first/dashboard.html`。每次重跑请换一个批次名，或省略 `--name` 自动命名。
+完整回测使用 UCI 官方数据。每次运行新建一个批次，已存在的名称不能覆盖。正式实验会进行多轮整数规划，耗时高于上面的合成样例。
 
-## 继续研究
+```bash
+python -m src.download
+python run.py --source uci --budgets 0.50 0.75 1.00 --reps 30 --name uci30
+python review.py results/uci30
+python -m src.sensitivity results/uci30
+python -m src.figures results/uci30
+```
 
-- **重算预算与风险情景**　[实验参数](config/base.json) 控制需求、交期与供应能力。[核心代码](src/) 负责预测、整数规划和仿真。[复现步骤](docs/验证记录.md) 包含完整实验、拆单对照、Streamlit 和 UCI 工作簿接入。
-- **核对一张采购单**　按[数据字典](docs/数据字典.md)追踪库存和采购流水，用 [SQL](sql/) 核对本地批次的 SQLite 数据库。
-- **从第一天开始学习**　按 [21 天实操手册](docs/21天实操手册.md)推进，用[实验记录模板](docs/实验记录模板.md)写下假设、反例和管理建议。
+## 模型与目录
 
-可选数据源为 Chen, D. (2012). [Online Retail II](https://doi.org/10.24432/C5CG6D), UCI Machine Learning Repository，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。程序筛选正向商品交易，处理跨表日期重叠，按训练期选品并逐日汇总。历史销量仅用于近似需求。仓库不含原始交易，供应商、成本和中断事件均为模拟假设。
+![从清洗到策略回放的数据流](docs/架构图.svg)
+
+- [src/](src/) 按训练期销售额和波动分层，比较 MA28、SES、Croston 和 SBA。每周在 28 天需求样本上评估采购候选，用 0-1 整数规划分配预算与供应能力，随后按日回放。详见[模型和假设](docs/业务与模型说明.md)及[参数依据](docs/参数依据.md)。
+- [config/](config/) 保存实验参数。[sql/](sql/) 提供索引、六项对账与业务查询。[数据字典](docs/数据字典.md)解释各表的粒度和字段。
+- [examples/](examples/) 保存 UCI 研究结果和原有的两批合成对照。[dashboard/](dashboard/) 提供离线模板与交互入口。[tests/](tests/) 覆盖数据、预测、选单、回放、导出与浏览器检查。
+
+## 数据归属
+
+Chen, D. (2012). [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii). UCI Machine Learning Repository. [DOI 10.24432/C5CG6D](https://doi.org/10.24432/C5CG6D) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本项目筛选正向交易、去除跨表重叠日期、抽样商品并按日汇总。仓库仅发布衍生结果，原始工作簿和客户标识不随仓库分发。
