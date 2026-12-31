@@ -45,7 +45,7 @@ python run.py --skus 3 --scenes S0 S1 --name smoke
 python review.py results/smoke
 ```
 
-完整回测使用 UCI 官方数据。每次运行新建一个批次，已存在的名称不能覆盖。正式实验会进行多轮整数规划，耗时高于上面的合成样例。
+完整回测使用 UCI 官方数据。每次运行新建一个批次，已存在的名称不能覆盖。使用 `--config` 时先检查字段类型、数值与日历；实验失败时清理本次未完成的批次。正式实验会进行多轮整数规划，耗时高于上面的合成样例。
 
 ```bash
 python -m src.download
