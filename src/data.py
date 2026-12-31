@@ -133,6 +133,7 @@ def prepare(sales, cfg):
 
 def prepare_frozen_cohort(sales, cfg, frozen):
     """只按早期名单补齐训练统计。后期活跃门槛只分组，不参与入选。"""
+    sales = sales.loc[sales.date.between(cfg["start"], cfg["end"])]
     ref = frozen.set_index("sku", verify_integrity=True).reference_price
     if len(ref) != cfg["n_sku"] or ref.index.isna().any():
         raise ValueError("冻结名单与预期商品数不符")
