@@ -5,9 +5,93 @@ for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import argparse
 import json
-from datetime import datetime
+import math
+import shutil
+import sys
+from datetime import date, datetime
 from pathlib import Path
 from src.experiment import ROOT, compute, SCENES
+
+
+def validate_config(cfg, reps):
+    """在加载销量或创建结果目录之前检查 JSON 的类型、取值和日历。"""
+    required = {
+        "seed", "n_sku", "start", "validation", "test", "end", "min_active_days",
+        "cost_share", "holding_rate", "loss_factor", "starting_days", "event_offset",
+        "event_days", "recovery_target", "planning_draws", "mip_gap", "suppliers",
+    }
+    optional = {"forecast_set", "service_target", "service_penalty", "eta_visibility", "split_bc"}
+
+    def fields(obj, need, allowed, prefix):
+        if not isinstance(obj, dict):
+            raise ValueError(f"{prefix} 必须是 JSON 对象。")
+        missing, unknown = need - obj.keys(), obj.keys() - allowed
+        if missing:
+            raise ValueError(f"{prefix} 缺少字段：{', '.join(sorted(missing))}")
+        if unknown:
+            raise ValueError(f"{prefix} 未知字段：{', '.join(sorted(unknown))}")
+
+    def integer(name, value, low, high=None):
+        if type(value) is not int or value < low or (high is not None and value > high):
+            raise ValueError(f"{name} 必须是有效范围内的整数（至少 {low}）。")
+
+    def number(name, value, low, high=None, positive=False):
+        try:
+            finite = type(value) in (int, float) and math.isfinite(value)
+        except OverflowError:
+            finite = False
+        if (not finite or value < low or (positive and value == low)
+                or (high is not None and value > high)):
+            raise ValueError(f"{name} 必须是有效范围内的有限数字。")
+
+    fields(cfg, required, required | optional, "配置")
+    integer("seed", cfg["seed"], 0, 2**63 - reps)
+    integer("n_sku", cfg["n_sku"], 1, 500)
+    for name in ("min_active_days", "event_days", "planning_draws"):
+        integer(name, cfg[name], 1)
+    integer("event_offset", cfg["event_offset"], 0)
+
+    for name in ("holding_rate", "loss_factor", "starting_days"):
+        number(name, cfg[name], 0)
+    for name in ("cost_share", "recovery_target"):
+        number(name, cfg[name], 0, 1, positive=True)
+    number("mip_gap", cfg["mip_gap"], 0, .1)
+    number("service_target", cfg.get("service_target", .9), 0, 1)
+    number("service_penalty", cfg.get("service_penalty", 0), 0)
+    if cfg.get("forecast_set", "basic") not in ("basic", "extended"):
+        raise ValueError("forecast_set 必须为 basic 或 extended。")
+    if cfg.get("eta_visibility", "confirmed") not in ("confirmed", "promised"):
+        raise ValueError("eta_visibility 必须为 confirmed 或 promised。")
+    if type(cfg.get("split_bc", False)) is not bool:
+        raise ValueError("split_bc 必须为 true 或 false。")
+
+    def calendar_date(name):
+        value = cfg[name]
+        try:
+            parsed = date.fromisoformat(value)
+            if value != parsed.isoformat() or not date(1677, 9, 22) <= parsed <= date(2262, 4, 11):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError(f"{name} 必须为有效的 YYYY-MM-DD 日期。") from None
+        return parsed
+
+    start, val, test, end = map(calendar_date, ("start", "validation", "test", "end"))
+    if ((val-start).days < 56 or (test-val).days < 7
+            or (end-test).days + 1 < cfg["event_offset"] + cfg["event_days"] + 7):
+        raise ValueError("start/validation/test/end 顺序无效：训练至少 56 天，验证至少 7 天，事件后至少 7 天。")
+    if cfg["min_active_days"] > (val-start).days:
+        raise ValueError("min_active_days 不能超过训练天数。")
+
+    fields(cfg["suppliers"], set("ABC"), set("ABC"), "suppliers")
+    supplier_fields = {"lead", "factor", "on_time", "capacity_share"}
+    for key in "ABC":
+        rec = cfg["suppliers"][key]
+        prefix = f"suppliers.{key}"
+        fields(rec, supplier_fields, supplier_fields, prefix)
+        integer(f"{prefix}.lead", rec["lead"], 1, 14)
+        number(f"{prefix}.factor", rec["factor"], 1)
+        number(f"{prefix}.on_time", rec["on_time"], 0, 1)
+        number(f"{prefix}.capacity_share", rec["capacity_share"], 0)
 
 
 def main():
@@ -30,35 +114,23 @@ def main():
                     help="confirmed 按既有假设可观察已下单的确定到货日；promised 只观察承诺日与收货状态。")
     ap.add_argument("--name", help="结果子目录名称，不会改写既有批次")
     args = ap.parse_args()
-    cfg = json.loads(args.config.read_text(encoding="utf-8-sig"))
-    for key in ("forecast_set", "service_target", "service_penalty", "eta_visibility"):
-        if getattr(args, key) is not None:
-            cfg[key] = getattr(args, key)
-    if not (0 <= cfg.get("service_target", .9) <= 1 and
-            0 <= cfg.get("service_penalty", 0) < float("inf")):
-        ap.error("服务目标必须在 0 至 1 之间，影子价格必须是有限非负数。")
-    if cfg.get("eta_visibility", "confirmed") not in ("confirmed", "promised"):
-        ap.error("ETA 可见性必须为 confirmed 或 promised。")
-    if args.split_bc:
-        cfg["split_bc"] = True
-    if args.skus is not None:
-        cfg["n_sku"] = args.skus
-    if not (1 <= cfg["n_sku"] <= 500 and args.reps >= 1 and args.workers >= 1
-            and all(0 <= x <= 5 for x in args.budgets)):
-        ap.error("请核对商品数、重复次数、并发数和预算系数（0 至 5）。")
-    if not (0 < cfg["cost_share"] <= 1 and cfg["loss_factor"] >= 0 and cfg["holding_rate"] >= 0
-            and 0 < cfg["recovery_target"] <= 1 and cfg["event_offset"] >= 0
-            and cfg["event_days"] > 0 and cfg["planning_draws"] > 0 and cfg["starting_days"] >= 0
-            and 0 <= cfg["mip_gap"] <= .1 and cfg["min_active_days"] > 0):
-        ap.error("配置文件中的比例或期间设置无效")
-    if set(cfg["suppliers"]) != set("ABC"):
-        ap.error("供应商配置必须且只能包含 A、B、C。")
-    for s in "ABC":
-        rec = cfg["suppliers"][s]
-        if not (isinstance(rec["lead"], int) and 1 <= rec["lead"] <= 14):
-            ap.error("当前模型要求三家基准提前期均在 1 到 14 天。")
-        if not (1 <= rec["factor"] and 0 <= rec["on_time"] <= 1 and rec["capacity_share"] >= 0):
-            ap.error("供应商参数无效")
+    try:
+        cfg = json.loads(args.config.read_text(encoding="utf-8-sig"))
+        if not isinstance(cfg, dict):
+            raise ValueError("配置必须是 JSON 对象。")
+        for key in ("forecast_set", "service_target", "service_penalty", "eta_visibility"):
+            if getattr(args, key) is not None:
+                cfg[key] = getattr(args, key)
+        if args.split_bc:
+            cfg["split_bc"] = True
+        if args.skus is not None:
+            cfg["n_sku"] = args.skus
+        if (args.reps < 1 or args.workers < 1
+                or not all(0 <= x <= 5 for x in args.budgets)):
+            raise ValueError("请核对重复次数、并发数和预算系数（0 至 5）。")
+        validate_config(cfg, args.reps)
+    except (OSError, UnicodeError, ValueError) as exc:
+        ap.error(f"配置无效：{exc}")
     name = args.name or args.source + datetime.now().strftime("-%Y%m%d-%H%M%S-%f")
     if Path(name).name != name or name in ("", ".", "..") or "/" in name or chr(92) in name:
         ap.error("--name 只能填一个新的子目录名。")
@@ -67,11 +139,29 @@ def main():
         ap.error("结果目录已存在。换一个 --name 或省略该参数即可。")
     if args.source == "uci" and not args.input.is_file():
         ap.error(f"缺少 {args.input}，请放入原始工作簿或设置 --input。")
-    out.mkdir(parents=True)
-    compute(out, cfg, args.source, args.input, sorted(set(args.budgets)),
-            sorted(set(args.scenes)), args.reps, args.solver, args.workers)
-    from src.publish import publish
-    publish(out)
+    try:
+        out.mkdir(parents=True, exist_ok=False)
+    except OSError as exc:
+        ap.error(f"不能创建新批次目录：{exc}")
+    complete = False
+    error = None
+    try:
+        compute(out, cfg, args.source, args.input, sorted(set(args.budgets)),
+                sorted(set(args.scenes)), args.reps, args.solver, args.workers)
+        from src.publish import publish
+        publish(out)
+        complete = True
+    except (ValueError, OSError, RuntimeError) as exc:
+        error = str(exc)
+    finally:
+        if not complete:
+            # 仅清理刚由本次运行独占创建的目录，不触碰已有批次。
+            try:
+                shutil.rmtree(out)
+            except OSError as exc:
+                print(f"未能清理未完成批次 {out}：{exc}", file=sys.stderr)
+    if error is not None:
+        ap.error(f"实验失败：{error}")
     print("已完成。结果在", out, flush=True)
 
 
