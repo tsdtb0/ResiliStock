@@ -102,7 +102,7 @@ def load_sales(source, path, cfg):
     return sales, pd.DataFrame(logs)
 
 
-def prepare(sales, cfg):
+def _training(sales, cfg):
     days = pd.date_range(cfg["start"], cfg["end"])
     val = days.get_loc(cfg["validation"])
     test = days.get_loc(cfg["test"])
@@ -115,6 +115,11 @@ def prepare(sales, cfg):
     train = sales[sales.date < days[val]]
     pool = train.groupby("sku").agg(active=("date", "nunique"), units=("qty", "sum"),
                                     train_revenue=("revenue", "sum"))
+    return days, val, test, pool
+
+
+def prepare(sales, cfg):
+    days, val, test, pool = _training(sales, cfg)
     pool = pool.loc[pool.active >= cfg["min_active_days"]].sort_values(
         ["train_revenue", "sku"], ascending=[False, True])
     n = cfg["n_sku"]
@@ -123,6 +128,32 @@ def prepare(sales, cfg):
     # 按销售额排名等距抽取，保留头部和长尾
     sku = pool.iloc[np.linspace(0, len(pool) - 1, n, dtype=int)].copy()
     sku["reference_price"] = (sku.train_revenue / sku.units).round(4)
+    return _complete(sales, cfg, days, val, test, sku)
+
+
+def prepare_frozen_cohort(sales, cfg, frozen):
+    """只按早期名单补齐训练统计。后期活跃门槛只分组，不参与入选。"""
+    ref = frozen.set_index("sku", verify_integrity=True).reference_price
+    if len(ref) != cfg["n_sku"] or ref.index.isna().any():
+        raise ValueError("冻结名单与预期商品数不符")
+    if not np.isfinite(ref).all() or (ref <= 0).any():
+        raise ValueError("早期训练参考价必须为有限正数")
+    days, val, test, pool = _training(sales, cfg)
+    sku = pool.reindex(ref.index, fill_value=0).sort_values(
+        ["train_revenue", "sku"], ascending=[False, True])
+    if sku.train_revenue.sum() <= 0:
+        raise ValueError("冻结名单在当前训练期没有收入，无法建立采购基准")
+    zero = sku.units.eq(0)
+    sku["training_status"] = np.select(
+        [zero, sku.active < cfg["min_active_days"]], ["zero", "low_activity"], default="qualified")
+    sku["price_source"] = np.where(zero, "early_train_carry", "late_train")
+    price = (sku.train_revenue / sku.units.mask(zero)).round(4)
+    sku["reference_price"] = price.where(~zero, ref)
+    return _complete(sales, cfg, days, val, test, sku)
+
+
+def _complete(sales, cfg, days, val, test, sku):
+    n = len(sku)
     sku["cost_pence"] = (sku.reference_price * 100 * cfg["cost_share"]).round().clip(lower=1).astype(int)
     selected = sales.loc[sales.sku.isin(sku.index)]
     by_day = selected.groupby(["date", "sku"])[["qty", "revenue"]].sum()
@@ -138,5 +169,10 @@ def prepare(sales, cfg):
     cv = complete.std(axis=0, ddof=1) / np.maximum(complete.mean(axis=0), 1e-9)
     sku["weekly_cv"] = cv
     sku["xyz"] = np.select([cv <= .50, cv <= 1], ["X", "Y"], default="Z")
+    if "training_status" in sku:
+        sku.loc[sku.train_revenue.eq(0), "abc"] = "C"
+        unknown = complete.sum(axis=0) == 0
+        sku.loc[unknown, "weekly_cv"] = np.nan
+        sku.loc[unknown, "xyz"] = "U"
     daily["date"] = daily.date.dt.strftime("%Y-%m-%d")
     return days, val, test, sku, y, daily
