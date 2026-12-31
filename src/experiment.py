@@ -64,6 +64,13 @@ def trials(jobs, workers):
 
 def compute(out, cfg, source, path, budgets, scenes, reps, backend, workers):
     sales, cleaning = load_sales(source, path, cfg)
+    return compute_from_sales(out, cfg, source, path, budgets, scenes, reps, backend, workers,
+                              sales, cleaning)
+
+
+def compute_from_sales(out, cfg, source, path, budgets, scenes, reps, backend, workers,
+                       sales, cleaning):
+    """对已按研究窗口和商品范围过滤的交易执行同一套回放及 SQL 审计。"""
     days, val, test, sku, y, daily = prepare(sales, cfg)
     extended = cfg.get("forecast_set", "extended" if source == "uci" else "basic") == "extended"
     winners, accuracy = validate(y, val, test, sku, extended)

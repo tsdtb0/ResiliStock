@@ -1,0 +1,13 @@
+item,errors,window
+stock_flow,0,early
+weekly_limits,0,early
+invoice_total,0,early
+paired_demand,0,early
+candidate_count,0,early
+cost_identity,0,early
+stock_flow,0,late
+weekly_limits,0,late
+invoice_total,0,late
+paired_demand,0,late
+candidate_count,0,late
+cost_identity,0,late
