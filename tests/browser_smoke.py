@@ -44,13 +44,43 @@ def check():
             page.goto("http://127.0.0.1:8537")
             page.get_by_text("导出当周采购清单",exact=True).first.wait_for(state="attached",timeout=45000)
             page.locator('[data-testid="stPlotlyChart"]').first.wait_for()
+            page.get_by_text("74.84%", exact=True).first.wait_for()
+            page.get_by_text("P3 服务目标不生效", exact=False).first.wait_for()
             page.screenshot(path=DEST/"overview.png")
             for title, name in [("库存健康","inventory"),("供应商表现","suppliers"),("周采购单","plan")]:
                 page.get_by_role("tab",name=title).click()
                 page.wait_for_timeout(600)
                 page.screenshot(path=DEST/(name+".png"))
-            page.get_by_text("运行并保存到本地",exact=True).first.click()
-            page.get_by_text("实验已生成",exact=True).first.wait_for(timeout=90000)
+            page.get_by_text("当周预算 £2,365.70，采购 £2,337.81，剩余 £27.89。", exact=True).wait_for()
+            page.get_by_text("SKU 采购决策", exact=True).wait_for()
+            with page.expect_download() as pending:
+                page.get_by_text("导出当周采购清单", exact=True).first.click()
+            download = pending.value
+            with download.path().open(encoding="utf-8-sig") as f:
+                rows = list(csv.DictReader(f))
+            assert len(rows) == 6 and sum(int(r["units"]) for r in rows) == 518
+            assert round(sum(float(r["spend"]) for r in rows), 2) == 2337.81
+            assert all((r["source"], r["scenario"], r["policy"], r["date"], r["seed"]) ==
+                       ("uci", "S1", "P3", "2011-08-29", "20261229") for r in rows)
+            assert all(float(r["budget_ratio"]) == .75 for r in rows)
+            item = next(r for r in rows if r["sku"] == "22423")
+            assert (item["abc"], item["xyz"], item["stock"], item["inbound"]) == ("A", "Y", "393", "152")
+
+            submit = page.get_by_text("运行并保存到本地", exact=True).first
+            if not (ROOT / "data/raw/online_retail_II.xlsx").is_file():
+                source = page.locator('[data-testid="stSidebar"] [data-testid="stSelectbox"]').first
+                source.click()
+                page.get_by_role("option", name="本地 UCI 工作簿").click()
+                page.get_by_text("python -m src.download", exact=True).first.wait_for()
+                submit.click()
+                page.locator('[data-testid="stMain"]').get_by_text("python -m src.download", exact=True).first.wait_for()
+                assert page.get_by_text("SKU 采购决策", exact=True).is_visible()
+                source.click()
+                page.get_by_role("option", name="合成销售").click()
+                page.get_by_text("python -m src.download", exact=True).first.wait_for(state="detached")
+            submit.click()
+            page.get_by_text("实验已生成 · 3 SKU", exact=True).first.wait_for(timeout=90000)
+            page.get_by_text("合成销量　·　3 SKU", exact=False).first.wait_for()
             assert not page.locator('[data-testid="stException"]').count()
             assert not errors, errors
             browser.close()
