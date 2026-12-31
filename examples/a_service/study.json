@@ -1,0 +1,58 @@
+{
+  "source_sha256": "bcbe73b35f5b7babf197fb0cb983a11f5d9ff929078d4aa53d171b1f2df2e980",
+  "roster": "examples/prior_year/products.csv",
+  "references": {
+    "late": "examples/frozen_cohort",
+    "early": "examples/prior_year"
+  },
+  "service_target": 0.9,
+  "a_service_penalties": [
+    0.5,
+    2.0
+  ],
+  "service_penalty": 0,
+  "budget_ratio": 0.75,
+  "scenarios": [
+    "S1",
+    "S4"
+  ],
+  "seeds": [
+    20261229,
+    20261230,
+    20261231,
+    20261232,
+    20261233,
+    20261234,
+    20261235,
+    20261236,
+    20261237,
+    20261238,
+    20261239,
+    20261240,
+    20261241,
+    20261242,
+    20261243,
+    20261244,
+    20261245,
+    20261246,
+    20261247,
+    20261248,
+    20261249,
+    20261250,
+    20261251,
+    20261252,
+    20261253,
+    20261254,
+    20261255,
+    20261256,
+    20261257,
+    20261258
+  ],
+  "backend": "scipy",
+  "versions": {
+    "python": "3.12.16",
+    "scipy": "1.17.0",
+    "numpy": "2.3.5",
+    "pandas": "2.2.3"
+  }
+}

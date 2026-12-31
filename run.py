@@ -20,7 +20,7 @@ def validate_config(cfg, reps):
         "cost_share", "holding_rate", "loss_factor", "starting_days", "event_offset",
         "event_days", "recovery_target", "planning_draws", "mip_gap", "suppliers",
     }
-    optional = {"forecast_set", "service_target", "service_penalty", "eta_visibility", "split_bc"}
+    optional = {"forecast_set", "service_target", "service_penalty", "a_service_penalty", "eta_visibility", "split_bc"}
 
     def fields(obj, need, allowed, prefix):
         if not isinstance(obj, dict):
@@ -58,6 +58,7 @@ def validate_config(cfg, reps):
     number("mip_gap", cfg["mip_gap"], 0, .1)
     number("service_target", cfg.get("service_target", .9), 0, 1)
     number("service_penalty", cfg.get("service_penalty", 0), 0)
+    number("a_service_penalty", cfg.get("a_service_penalty", 0), 0)
     if cfg.get("forecast_set", "basic") not in ("basic", "extended"):
         raise ValueError("forecast_set 必须为 basic 或 extended。")
     if cfg.get("eta_visibility", "confirmed") not in ("confirmed", "promised"):
@@ -109,6 +110,8 @@ def main():
                     help="basic 使用 MA28、SES，extended 另含 Croston、SBA。默认 demo 用 basic，uci 用 extended。")
     ap.add_argument("--service-target", type=float, help="P3 规划期满足率目标，0 至 1")
     ap.add_argument("--service-penalty", type=float, help="超额缺货影子价格，英镑/件")
+    ap.add_argument("--a-service-penalty", type=float,
+                    help="P3 仅对 A 类超额缺货追加的影子价格，英镑/件，默认 0，与全品类项相加")
     ap.add_argument("--split-bc",action="store_true",help="为 P3 增加 B 和 C 同时下单的候选")
     ap.add_argument("--eta-visibility", choices=["confirmed", "promised"],
                     help="confirmed 按既有假设可观察已下单的确定到货日；promised 只观察承诺日与收货状态。")
@@ -118,7 +121,7 @@ def main():
         cfg = json.loads(args.config.read_text(encoding="utf-8-sig"))
         if not isinstance(cfg, dict):
             raise ValueError("配置必须是 JSON 对象。")
-        for key in ("forecast_set", "service_target", "service_penalty", "eta_visibility"):
+        for key in ("forecast_set", "service_target", "service_penalty", "a_service_penalty", "eta_visibility"):
             if getattr(args, key) is not None:
                 cfg[key] = getattr(args, key)
         if args.split_bc:

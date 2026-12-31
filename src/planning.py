@@ -97,7 +97,8 @@ def candidates(m, stock, incoming, fc, caps, lead, split_bc=False):
     return np.minimum(np.stack(opt, axis=1), caps)
 
 
-def evaluate(options, m, stock, incoming, history, fc, lead, rng, draws, target=.9, penalty=0.0):
+def evaluate(options, m, stock, incoming, history, fc, lead, rng, draws,
+             target=.9, penalty=0.0, a_penalty=0.0):
     """独立的 28 天前瞻抽样。每个方案共享需求、交期样本。"""
     n, k, _ = options.shape
     horizon = 28
@@ -120,10 +121,12 @@ def evaluate(options, m, stock, incoming, history, fc, lead, rng, draws, target=
     shortage = lost[:, -1].mean(axis=0) * m.loss[:, None]
     premium = (options * (m.unit - m.cost[:, None])[:, None, :]).sum(axis=2)
     # 仅在选单时加入超出允许缺货量的影子价格（英镑/件）。
-    if penalty:
+    if penalty or a_penalty:
         allowed = (1 - target) * demand.sum(axis=1)[:, :, None]
         excess = np.maximum(0, lost[:, -1] - allowed)
-        shortage += 100 * penalty * excess.mean(axis=0)
+        # 每个 SKU 单独计算超额缺货。A 类的附加项与全品类项共享目标。
+        rate = penalty + a_penalty * (m.abc == "A")[:, None] if a_penalty else penalty
+        shortage += 100 * rate * excess.mean(axis=0)
     return holding + shortage + premium
 
 
@@ -186,7 +189,8 @@ def optimize(m, stock, incoming, fc, history, budget, caps, lead, seed, cfg, bac
     options = candidates(m, stock, incoming, fc, caps, lead, cfg.get("split_bc", False))
     scores = evaluate(options, m, stock, incoming, history, fc, lead,
                       np.random.default_rng(seed), cfg["planning_draws"],
-                      cfg.get("service_target", .9), cfg.get("service_penalty", 0.0))
+                      cfg.get("service_target", .9), cfg.get("service_penalty", 0.0),
+                      cfg.get("a_service_penalty", 0.0))
     picks, costs = solve(options, scores, m.unit, budget, caps, backend, cfg["mip_gap"])
     ii = np.arange(len(stock))
     selected = options[ii, picks]
