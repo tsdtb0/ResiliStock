@@ -27,6 +27,8 @@ python -m pip install -r requirements-extra.txt
 python -m streamlit run dashboard/app.py
 ```
 
+新实验默认选择 3 种商品，也可选 10 或 30 种。周采购单列出三家供应商的用量和可用余额，支持导出带情景、预算、种子和来源的订单。切换为本地 UCI 输入前需准备工作簿，查看已发布样例无需下载原表。
+
 ## 复现实验
 
 在已激活的虚拟环境中执行。只用基础依赖即可运行默认的 SciPy / HiGHS 求解器。
@@ -48,6 +50,14 @@ python review.py results/uci30
 python -m src.sensitivity results/uci30
 python -m src.figures results/uci30
 ```
+
+若采购团队只掌握承诺到货日，可新建一个批次检验这种信息限制对选单的影响。
+
+```bash
+python run.py --source uci --budgets 0.75 --scenes S1 --reps 30 --eta-visibility promised --name uci_eta_uncertain
+```
+
+比较时按 S1、75% 预算、策略和种子与默认 `confirmed` 批次配对。原有回测保留在 `examples/uci`。
 
 ## 模型与目录
 

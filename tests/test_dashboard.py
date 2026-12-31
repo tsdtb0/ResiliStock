@@ -35,7 +35,7 @@ class Dashboard(unittest.TestCase):
         self.assertIn("uci_S1_75%_P3_2011-08-29_20261229", name)
         self.assertEqual(export.units.sum(), 518)
         self.assertAlmostEqual(export.spend.sum(), 2337.81)
-        for field, value in dict(source="uci", scenario="S1", budget_ratio=.75, budget=2365.70,
+        for field, value in dict(source="uci", eta_visibility="confirmed", scenario="S1", budget_ratio=.75, budget=2365.70,
                                  policy="P3", seed=20261229, date="2011-08-29").items():
             self.assertTrue(export[field].eq(value).all(), field)
         self.assertAlmostEqual(export.loc[export.sku == "22423", "forecast"].item(), 32.267997)
@@ -84,8 +84,12 @@ class Dashboard(unittest.TestCase):
             args = launch.call_args.args[0]
             self.assertEqual(args[args.index("--skus") + 1], str(n))
             self.assertIn("--split-bc", args)
+            self.assertEqual(args[args.index("--eta-visibility") + 1], "confirmed")
             self.assertIsNone(error)
             self.assertEqual(batch.parent, app.root / "results")
+        app.run_experiment("demo", 3, 0, "S1", 1, 90, 0., False, "promised")
+        args = launch.call_args.args[0]
+        self.assertEqual(args[args.index("--eta-visibility") + 1], "promised")
         for stderr, stdout, expected in [("诊断", "日志", "诊断"), ("  ", "日志", "日志"),
                                          ("", "", "退出码 2")]:
             launch.return_value = subprocess.CompletedProcess([], 2, stdout=stdout, stderr=stderr)

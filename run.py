@@ -26,15 +26,19 @@ def main():
     ap.add_argument("--service-target", type=float, help="P3 规划期满足率目标，0 至 1")
     ap.add_argument("--service-penalty", type=float, help="超额缺货影子价格，英镑/件")
     ap.add_argument("--split-bc",action="store_true",help="为 P3 增加 B 和 C 同时下单的候选")
+    ap.add_argument("--eta-visibility", choices=["confirmed", "promised"],
+                    help="confirmed 按既有假设可观察已下单的确定到货日；promised 只观察承诺日与收货状态。")
     ap.add_argument("--name", help="结果子目录名称，不会改写既有批次")
     args = ap.parse_args()
     cfg = json.loads(args.config.read_text(encoding="utf-8-sig"))
-    for key in ("forecast_set", "service_target", "service_penalty"):
+    for key in ("forecast_set", "service_target", "service_penalty", "eta_visibility"):
         if getattr(args, key) is not None:
             cfg[key] = getattr(args, key)
     if not (0 <= cfg.get("service_target", .9) <= 1 and
             0 <= cfg.get("service_penalty", 0) < float("inf")):
         ap.error("服务目标必须在 0 至 1 之间，影子价格必须是有限非负数。")
+    if cfg.get("eta_visibility", "confirmed") not in ("confirmed", "promised"):
+        ap.error("ETA 可见性必须为 confirmed 或 promised。")
     if args.split_bc:
         cfg["split_bc"] = True
     if args.skus is not None:
@@ -47,6 +51,8 @@ def main():
             and cfg["event_days"] > 0 and cfg["planning_draws"] > 0 and cfg["starting_days"] >= 0
             and 0 <= cfg["mip_gap"] <= .1 and cfg["min_active_days"] > 0):
         ap.error("配置文件中的比例或期间设置无效")
+    if set(cfg["suppliers"]) != set("ABC"):
+        ap.error("供应商配置必须且只能包含 A、B、C。")
     for s in "ABC":
         rec = cfg["suppliers"][s]
         if not (isinstance(rec["lead"], int) and 1 <= rec["lead"] <= 14):

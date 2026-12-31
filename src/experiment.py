@@ -100,7 +100,7 @@ def compute(out, cfg, source, path, budgets, scenes, reps, backend, workers):
     if detail["orders"].empty:
         detail["orders"] = pd.DataFrame(columns=KEY + ["policy", "date", "sku", "abc", "supplier",
                 "units", "unit_price", "spend", "eta", "stock", "inbound", "forecast"])
-    suppliers = pd.DataFrame.from_dict(cfg["suppliers"], orient="index").rename_axis("supplier").reset_index()
+    suppliers = pd.DataFrame.from_dict({k: cfg["suppliers"][k] for k in "ABC"}, orient="index").rename_axis("supplier").reset_index()
     suppliers["weekly_cap"] = m.capacity
     tables = {"sales":daily, "products":sku.reset_index(), "suppliers":suppliers, "cleaning":cleaning,
               "forecasts":accuracy, "runs":pairs, "summary":summary, **detail}

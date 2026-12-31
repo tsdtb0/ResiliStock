@@ -19,15 +19,17 @@ UCI_HELP = (
     "或将文件放在 `data/raw/online_retail_II.xlsx`。已发布的样例仍可查看。"
 )
 SKU_COUNTS = (3, 10, 30)
+ETA_MODES = {"confirmed": "下单后确认到货日", "promised": "只见承诺日与收货状态"}
 
 
-def run_experiment(source, skus, ratio, risk, reps, target, penalty, split):
+def run_experiment(source, skus, ratio, risk, reps, target, penalty, split, eta_visibility="confirmed"):
     """返回新批次目录和错误提示。提交时重新检查工作簿，不依赖界面状态。"""
     if source == "uci" and not (root / WORKBOOK).is_file():
         return None, UCI_HELP
     name = "whatif-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     args = [sys.executable, str(root / "run.py"), "--source", source, "--skus", str(skus),
             "--reps", str(reps), "--budgets", str(ratio / 100), "--scenes", risk, "--name", name,
+            "--eta-visibility", eta_visibility,
             "--service-target", str(target / 100), "--service-penalty", str(penalty)]
     if split:
         args.append("--split-bc")
@@ -36,7 +38,7 @@ def run_experiment(source, skus, ratio, risk, reps, target, penalty, split):
     except OSError as exc:
         return None, f"无法启动实验程序，{exc}"
     if result.returncode:
-        message = result.stderr.strip() or result.stdout.strip() or "程序没有返回错误说明。"
+        message = (result.stderr or "").strip() or (result.stdout or "").strip() or "程序没有返回错误说明。"
         return None, f"实验失败（退出码 {result.returncode}）\n\n{message[-1200:]}"
     return root / "results" / name, None
 
@@ -105,8 +107,10 @@ def show_plan(st, folder, meta, weeks, orders):
             reason = "当周预算为零。" if week.budget == 0 else ""
             st.info(reason + "本周无新增采购，仍可能有需求。请核对在手库存、在途和缺货情况。")
         return
+    lines["eta_visibility"] = meta.get("config", {}).get("eta_visibility", "confirmed")
+    lines["seed"] = meta["detail_seed"]
     st.subheader("SKU 采购决策")
-    st.caption("每行对应一种商品和一个供货渠道。库存与在途取自下单前，拆单时请勿重复加总。")
+    st.caption("每行对应一种商品和一个供货渠道。库存与在途取自下单前，拆单时请勿重复加总。模拟到货日仅供事后复盘。")
     headings = {
         "sku": "SKU", "abc": "ABC", "xyz": "XYZ", "forecast": "日预测（件）",
         "stock": "在手", "inbound": "在途", "supplier": "供应商", "units": "采购量",
@@ -139,6 +143,8 @@ def main():
         ratio = st.slider("周预算占正常需求的比例（%）", 0, 150, 75, 5)
         risk = st.selectbox("实验情景", list(scenes), format_func=scenes.get)
         reps = st.selectbox("配对重复次数", [1, 3, 10, 30])
+        visibility = st.selectbox("在途订单的到货信息", list(ETA_MODES), format_func=ETA_MODES.get)
+        st.caption("默认下单后确认到货日。只见承诺日时，逾期未到的订单按已等待天数更新预计到货时间。")
         target = st.slider("P3 规划期服务目标（%）", 0, 100, 90, 5)
         penalty = st.number_input("超额缺货影子价格（£/件，0 关闭）", 0.0, 100.0, 0.0, .5)
         st.caption("影子价格为 0 时，P3 服务目标不生效。提高价格会增加超额缺货的规划成本。")
@@ -146,7 +152,7 @@ def main():
         run = st.form_submit_button("运行并保存到本地")
     if run:
         with st.spinner("正在检查输入并回放三种采购策略"):
-            batch, error = run_experiment(source, skus, ratio, risk, reps, target, penalty, split)
+            batch, error = run_experiment(source, skus, ratio, risk, reps, target, penalty, split, visibility)
         if error:
             st.error(error)
         else:
@@ -166,6 +172,7 @@ def main():
     cfg = meta["config"]
     kind = "UCI 历史销量代理需求" if meta["source"]=="uci" else "合成销量"
     st.caption(f"{kind}　·　{cfg['n_sku']} SKU　·　每组 {meta['repeats']} 次　·　{cfg['test']} 至 {cfg['end']}")
+    st.caption("本批到货信息 · " + ETA_MODES[cfg.get("eta_visibility", "confirmed")])
     if cfg.get("service_penalty"):
         st.info(f"P3 以 {cfg.get('service_target',.9):.0%} 为规划目标，影子价格 £{cfg['service_penalty']}/件。实际满足率可能低于目标。")
     if cfg.get("split_bc"):

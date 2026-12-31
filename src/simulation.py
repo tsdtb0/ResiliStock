@@ -50,10 +50,36 @@ def recover(requested, filled, event, threshold):
     return np.nan, "censored"
 
 
+def promised_incoming(t, pending, n, horizon=28):
+    """采购时只见未收货订单的承诺日和数量，不见将来实际收货日。
+
+    承诺日已过且未收货时，按已知的 1--7 天均匀迟到分布的条件均值
+    （向上取整）更新估计。不会读取本单实际随机延迟。
+    """
+    incoming = np.zeros((horizon, n), dtype=int)
+    for promised, qty in pending:
+        if promised <= t:
+            # 已处理当日收货，尚在途意味着至少还要等待一天。
+            elapsed = t - promised
+            # 仍未收货时，延迟天数在 [elapsed + 1, 7] 上均匀分布。
+            eta = max(t + 1, promised + (elapsed + 1 + 7 + 1) // 2)
+        else:
+            eta = promised
+        offset = eta - t
+        if offset < horizon:
+            incoming[offset] += qty
+    return incoming
+
+
 def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False):
     days, test, y, m, winner = data
     n, horizon = len(m.names), len(y) - test
     demand, ev, lags = environment(cfg, m, scenario, y, test, seed)
+    visibility = cfg.get("eta_visibility", "confirmed")
+    if visibility not in ("confirmed", "promised"):
+        raise ValueError("eta_visibility 必须为 confirmed 或 promised")
+    # 每项保存承诺日、实际收货日及数量。实际日仅用于确认截至今天已发生的收货。
+    pending = []
     budget_base = int(round(ratio_budget * m.normal_spend))
     stock = np.ceil(cfg["starting_days"] * m.mu).astype(int)
     initial = stock.copy()
@@ -72,9 +98,15 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
         stock += arrived
         if t % 7 == 0:
             cap, lead, budget = conditions(m, scenario, ev[t], budget_base)
-            incoming = transit[t:t + 28].copy()
-            incoming[0] = 0
-            in_transit = transit[t+1:].sum(axis=0)
+            if visibility == "promised":
+                pending = [order for order in pending if order[1] > t]
+                visible = [(promise, qty) for promise, _, qty in pending]
+                incoming = promised_incoming(t, visible, n)
+                in_transit = sum((qty for _, qty in visible), np.zeros(n, dtype=int))
+            else:
+                incoming = transit[t:t + 28].copy()
+                incoming[0] = 0
+                in_transit = transit[t+1:].sum(axis=0)
             history = demand[:test + t]
             fc = predict(history, winner)
             if mode == "P3":
@@ -104,6 +136,8 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
             eta = t + lead + lags[t]
             for j in range(3):
                 transit[eta[j]] += q[:, j]
+                if visibility == "promised" and q[:, j].any():
+                    pending.append((t + lead[j], eta[j], q[:, j].copy()))
             if trace:
                 totals = q.sum(axis=0)
                 log["weeks"].append(dict(row, budget=budget/100, spent=paid/100,
