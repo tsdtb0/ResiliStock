@@ -14,6 +14,9 @@ def write_report(out, meta, table, orders, opts):
     cfg = meta["config"]
     if cfg.get("service_penalty", 0):
         label += f"，服务目标 {cfg.get('service_target', .9):.0%}，超额缺货影子价格 £{cfg['service_penalty']}/件"
+    if cfg.get("a_service_penalty", 0):
+        label += (f"，A 类在目标 {cfg.get('service_target', .9):.0%} 下额外计入"
+                  f" £{cfg['a_service_penalty']}/件的选单影子价格（不计入实际成本）")
     if cfg.get("eta_visibility", "confirmed") == "promised":
         label += "，采购时仅见承诺到货日，逾期按观测更新"
     if cfg.get("split_bc"):
