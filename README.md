@@ -27,6 +27,8 @@ python -m pip install -r requirements-extra.txt
 python -m streamlit run dashboard/app.py
 ```
 
+新实验默认选择 3 种商品，也可选 10 或 30 种。周采购单列出三家供应商的用量和可用余额，支持导出带情景、预算、种子和来源的订单。切换为本地 UCI 输入前需准备工作簿，查看已发布样例无需下载原表。
+
 ## 复现实验
 
 在已激活的虚拟环境中执行。只用基础依赖即可运行默认的 SciPy / HiGHS 求解器。
@@ -47,6 +49,16 @@ python run.py --source uci --budgets 0.50 0.75 1.00 --reps 30 --name uci30
 python review.py results/uci30
 python -m src.sensitivity results/uci30
 python -m src.figures results/uci30
+```
+
+## 到货日信息有多重要？
+
+在 A 暂停接单且预算为 75% 的情景中，P3 从下单后确认到货日切换为只掌握承诺日和收货状态，平均相关成本增加 £68.22，整体满足率从 74.84% 变为 74.59%。30 个种子共享同一条历史销量路径。整体满足率差的配对区间包含零。详见[到货信息对照](examples/eta_sensitivity/report.md)。
+
+以下命令从同一工作簿另建批次，比较两种模式。只运行单一模式时可以在 `run.py` 后添加 `--eta-visibility promised`，默认模式为 `confirmed`。
+
+```bash
+python -m src.eta_sensitivity --reps 30 --output results/eta_sensitivity
 ```
 
 ## 模型与目录
