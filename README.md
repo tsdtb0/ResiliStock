@@ -51,13 +51,15 @@ python -m src.sensitivity results/uci30
 python -m src.figures results/uci30
 ```
 
-若采购团队只掌握承诺到货日，可新建一个批次检验这种信息限制对选单的影响。
+## 到货日信息有多重要？
+
+在 A 暂停接单且预算为 75% 的情景中，P3 从下单后确认到货日切换为只掌握承诺日和收货状态，平均相关成本增加 £68.22，整体满足率从 74.84% 变为 74.59%。30 个种子共享同一条历史销量路径。整体满足率差的配对区间包含零。详见[到货信息对照](examples/eta_sensitivity/report.md)。
+
+以下命令从同一工作簿另建批次，比较两种模式。只运行单一模式时可以在 `run.py` 后添加 `--eta-visibility promised`，默认模式为 `confirmed`。
 
 ```bash
-python run.py --source uci --budgets 0.75 --scenes S1 --reps 30 --eta-visibility promised --name uci_eta_uncertain
+python -m src.eta_sensitivity --reps 30 --output results/eta_sensitivity
 ```
-
-比较时按 S1、75% 预算、策略和种子与默认 `confirmed` 批次配对。原有回测保留在 `examples/uci`。
 
 ## 模型与目录
 

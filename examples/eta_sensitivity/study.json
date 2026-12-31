@@ -1,0 +1,95 @@
+{
+  "source_sha256": "bcbe73b35f5b7babf197fb0cb983a11f5d9ff929078d4aa53d171b1f2df2e980",
+  "config": {
+    "seed": 20261229,
+    "n_sku": 30,
+    "start": "2010-12-01",
+    "validation": "2011-06-01",
+    "test": "2011-08-01",
+    "end": "2011-11-30",
+    "min_active_days": 12,
+    "cost_share": 0.6,
+    "holding_rate": 0.25,
+    "loss_factor": 1.0,
+    "starting_days": 18,
+    "event_offset": 28,
+    "event_days": 14,
+    "recovery_target": 0.95,
+    "planning_draws": 6,
+    "mip_gap": 0.005,
+    "suppliers": {
+      "A": {
+        "factor": 1.0,
+        "lead": 14,
+        "on_time": 0.85,
+        "capacity_share": 1.0
+      },
+      "B": {
+        "factor": 1.1,
+        "lead": 7,
+        "on_time": 0.97,
+        "capacity_share": 0.55
+      },
+      "C": {
+        "factor": 1.35,
+        "lead": 2,
+        "on_time": 0.99,
+        "capacity_share": 0.25
+      }
+    }
+  },
+  "scenario": "S1",
+  "budget_ratio": 0.75,
+  "seeds": [
+    20261229,
+    20261230,
+    20261231,
+    20261232,
+    20261233,
+    20261234,
+    20261235,
+    20261236,
+    20261237,
+    20261238,
+    20261239,
+    20261240,
+    20261241,
+    20261242,
+    20261243,
+    20261244,
+    20261245,
+    20261246,
+    20261247,
+    20261248,
+    20261249,
+    20261250,
+    20261251,
+    20261252,
+    20261253,
+    20261254,
+    20261255,
+    20261256,
+    20261257,
+    20261258
+  ],
+  "packages": {
+    "scipy": "1.17.0",
+    "numpy": "2.3.5",
+    "pandas": "2.2.3"
+  },
+  "published_baseline_max_abs_diff": {
+    "total_cost": 4.7966750571504235e-09,
+    "fill": 4.969361477868972e-09,
+    "fill_a": 4.919328278063517e-09,
+    "avg_inventory": 4.917637852486223e-09,
+    "spend": 7.275957614183426e-12,
+    "end_stock": 0.0,
+    "end_inbound": 0.0
+  },
+  "bootstrap": {
+    "seed": 20261231,
+    "reps": 10000,
+    "unit": "paired simulation seed",
+    "scope": "fixed observed demand path, variation of delivery and planning draws only"
+  }
+}

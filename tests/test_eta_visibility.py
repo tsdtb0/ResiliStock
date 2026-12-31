@@ -83,3 +83,13 @@ class EtaVisibility(TestCase):
             _, new = simulate(policy, "S1", .75, 31, self.data,
                               dict(self.cfg, eta_visibility="promised"), "scipy", True)
             self.assertEqual(old, new)
+
+    def test_study_help_without_local_workbook(self):
+        import subprocess
+        import sys
+        from src.experiment import ROOT
+
+        result = subprocess.run([sys.executable, "-m", "src.eta_sensitivity", "--help"],
+                                cwd=ROOT, capture_output=True, text=True, check=True)
+        for option in ("--input", "--output", "--reps"):
+            self.assertIn(option, result.stdout)
