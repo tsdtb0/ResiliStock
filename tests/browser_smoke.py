@@ -68,9 +68,8 @@ def check():
 
             submit = page.get_by_text("运行并保存到本地", exact=True).first
             if not (ROOT / "data/raw/online_retail_II.xlsx").is_file():
-                source = page.locator('[data-testid="stSidebar"] [data-testid="stSelectbox"]').first
-                source.click()
-                page.get_by_role("option", name="本地 UCI 工作簿").click()
+                sidebar = page.locator('[data-testid="stSidebar"]')
+                sidebar.get_by_text("本地 UCI 工作簿", exact=True).click()
                 page.get_by_text("python -m src.download", exact=True).first.wait_for()
                 submit.click()
                 page.locator('[data-testid="stMain"]').get_by_text("python -m src.download", exact=True).first.wait_for()
@@ -80,8 +79,7 @@ def check():
                 page.get_by_text("SKU 采购决策", exact=True).wait_for()
                 page.get_by_text("当周预算 £2,365.70，采购 £2,337.81，剩余 £27.89。", exact=True).wait_for()
                 page.get_by_text("导出当周采购清单", exact=True).first.wait_for()
-                source.click()
-                page.get_by_role("option", name="合成销售").click()
+                sidebar.get_by_text("合成销售", exact=True).click()
                 page.get_by_text("python -m src.download", exact=True).first.wait_for(state="detached")
             submit.click()
             page.get_by_text("实验已生成 · 3 SKU", exact=True).first.wait_for(timeout=90000)

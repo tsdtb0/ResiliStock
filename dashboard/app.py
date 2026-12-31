@@ -134,8 +134,8 @@ def main():
     st.caption("按周下单，按日回放。采购、库存和中断均为模拟。金额以英镑计。")
 
     st.sidebar.subheader("新实验")
-    source = st.sidebar.selectbox("输入", ["demo", "uci"],
-                                  format_func=lambda x: "合成销售" if x == "demo" else "本地 UCI 工作簿")
+    source = st.sidebar.radio("输入", ["demo", "uci"], horizontal=True,
+                              format_func=lambda x: "合成销售" if x == "demo" else "本地 UCI 工作簿")
     if source == "uci" and not (root / WORKBOOK).is_file():
         st.sidebar.info(UCI_HELP)
     with st.sidebar.form("new"):
