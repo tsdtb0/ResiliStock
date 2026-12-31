@@ -45,7 +45,7 @@ def aligned(frame, seeds):
     return selected
 
 
-def compare_windows(earlier, published, seeds):
+def compare_windows(earlier, published, seeds, *, contrasts=(("P2", "P1"), ("P3", "P1"))):
     """同一次抽样保留两年、两种情景和全部策略的配对关系。"""
     seeds = list(seeds)
     if len(set(seeds)) != len(seeds) or len(seeds) < 2:
@@ -60,8 +60,8 @@ def compare_windows(earlier, published, seeds):
             for policy in POLICIES:
                 series[policy] = np.stack([f.loc[(scene, policy), metric].to_numpy()
                                            for f in (early, late)]) * scale
-            for policy in ("P2", "P3"):
-                series[policy + "-P1"] = series[policy] - series["P1"]
+            for left, right in contrasts:
+                series[f"{left}-{right}"] = series[left] - series[right]
             for label, (a, b) in series.items():
                 row = dict(scenario=scene, comparison=label, metric=metric, n_pairs=len(seeds))
                 for name, values in (("prior", a), ("published", b), ("prior_minus_published", a - b)):

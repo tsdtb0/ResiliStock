@@ -71,7 +71,7 @@ def promised_incoming(t, pending, n, horizon=28):
     return incoming
 
 
-def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False):
+def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False, *, groups=None):
     days, test, y, m, winner = data
     n, horizon = len(m.names), len(y) - test
     demand, ev, lags = environment(cfg, m, scenario, y, test, seed)
@@ -175,4 +175,10 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
         fill_a=ratio(units[:, a].sum(), req[:, a].sum()), avg_inventory=ends.mean(axis=0) @ m.cost / 100,
         stockout_days=int((units < req).sum()), emergency=ratio(ordered[:, 2].sum(), ordered.sum()),
         ttr=ttr, recovery=state, end_stock=int(stock.sum()), end_inbound=int(remaining.sum()))
+    # 从所有种子的实际需求和履约矩阵分组，不用首个种子的流水代表全样本。
+    if groups is not None:
+        for name in np.unique(groups):
+            mask = groups == name
+            stats[f"demand_{name}"] = int(req[:, mask].sum())
+            stats[f"lost_{name}"] = int((req[:, mask] - units[:, mask]).sum())
     return stats, log

@@ -7,7 +7,7 @@ import sys
 import numpy as np
 import pandas as pd
 import scipy
-from .data import load_sales, prepare, digest
+from .data import load_sales, prepare, prepare_frozen_cohort, digest
 from .forecast import validate
 from .metrics import inventory_health, supplier_performance
 from .planning import market
@@ -43,11 +43,12 @@ def paired_summary(runs):
 
 
 def one(job):
-    budget, scene, seed, data, cfg, backend = job
+    budget, scene, seed, data, cfg, backend, groups = job
     rows = []
     detail = {key: [] for key in ("inventory", "orders", "weeks", "candidates")}
     for mode in RULES:
-        stats, log = simulate(mode, scene, budget, seed, data, cfg, backend, seed == cfg["seed"])
+        stats, log = simulate(mode, scene, budget, seed, data, cfg, backend,
+                              seed == cfg["seed"], groups=groups)
         rows.append(stats)
         for key in detail:
             detail[key].extend(log[key])
@@ -69,15 +70,17 @@ def compute(out, cfg, source, path, budgets, scenes, reps, backend, workers):
 
 
 def compute_from_sales(out, cfg, source, path, budgets, scenes, reps, backend, workers,
-                       sales, cleaning):
+                       sales, cleaning, *, frozen=None):
     """对已按研究窗口和商品范围过滤的交易执行同一套回放及 SQL 审计。"""
-    days, val, test, sku, y, daily = prepare(sales, cfg)
+    prepared = prepare(sales, cfg) if frozen is None else prepare_frozen_cohort(sales, cfg, frozen)
+    days, val, test, sku, y, daily = prepared
+    groups = None if frozen is None else sku.training_status.to_numpy()
     extended = cfg.get("forecast_set", "extended" if source == "uci" else "basic") == "extended"
     winners, accuracy = validate(y, val, test, sku, extended)
     m = market(sku, cfg)
     data = (days, test, y, m, winners)
     print(f"{source} / {len(sku)} SKU / {len(days)-test} 个测试日 / {reps} 组随机数", flush=True)
-    jobs = [(b, s, cfg["seed"] + i, data, cfg, backend)
+    jobs = [(b, s, cfg["seed"] + i, data, cfg, backend, groups)
             for i in range(reps) for b in budgets for s in scenes]
     history = {k: [] for k in ("inventory", "orders", "weeks", "candidates")}
     records = []
