@@ -74,7 +74,12 @@ def check():
                 page.get_by_text("python -m src.download", exact=True).first.wait_for()
                 submit.click()
                 page.locator('[data-testid="stMain"]').get_by_text("python -m src.download", exact=True).first.wait_for()
-                assert page.get_by_text("SKU 采购决策", exact=True).is_visible()
+                # 表单提交会重绘页签。等明细挂载，再像使用者一样打开并检查该周。
+                page.get_by_text("SKU 采购决策", exact=True).wait_for(state="attached")
+                page.get_by_role("tab", name="周采购单").click()
+                page.get_by_text("SKU 采购决策", exact=True).wait_for()
+                page.get_by_text("当周预算 £2,365.70，采购 £2,337.81，剩余 £27.89。", exact=True).wait_for()
+                page.get_by_text("导出当周采购清单", exact=True).first.wait_for()
                 source.click()
                 page.get_by_role("option", name="合成销售").click()
                 page.get_by_text("python -m src.download", exact=True).first.wait_for(state="detached")
