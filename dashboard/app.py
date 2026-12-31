@@ -22,7 +22,8 @@ SKU_COUNTS = (3, 10, 30)
 ETA_MODES = {"confirmed": "下单后确认到货日", "promised": "只见承诺日与收货状态"}
 
 
-def run_experiment(source, skus, ratio, risk, reps, target, penalty, split, eta_visibility="confirmed"):
+def run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
+                   eta_visibility="confirmed", *, a_penalty=0.0):
     """返回新批次目录和错误提示。提交时重新检查工作簿，不依赖界面状态。"""
     if source == "uci" and not (root / WORKBOOK).is_file():
         return None, UCI_HELP
@@ -31,6 +32,8 @@ def run_experiment(source, skus, ratio, risk, reps, target, penalty, split, eta_
             "--reps", str(reps), "--budgets", str(ratio / 100), "--scenes", risk, "--name", name,
             "--eta-visibility", eta_visibility,
             "--service-target", str(target / 100), "--service-penalty", str(penalty)]
+    if a_penalty:
+        args.extend(["--a-service-penalty", str(a_penalty)])
     if split:
         args.append("--split-bc")
     try:
@@ -41,6 +44,29 @@ def run_experiment(source, skus, ratio, risk, reps, target, penalty, split, eta_
         message = (result.stderr or "").strip() or (result.stdout or "").strip() or "程序没有返回错误说明。"
         return None, f"实验失败（退出码 {result.returncode}）\n\n{message[-1200:]}"
     return root / "results" / name, None
+
+
+def service_summary(cfg):
+    base = cfg.get("service_penalty", 0)
+    extra = cfg.get("a_service_penalty", 0)
+    target = cfg.get("service_target", .9)
+    if not (base or extra):
+        return "本批 P3 · 服务保护关闭"
+    note = "仅影响选单，不保证实际满足率。" if target else "目标为 0，影子价格不生效。"
+    return (f"本批 P3 · 目标 {target:.0%} · 全品类 £{base:.2f}/件 · A 类附加 £{extra:.2f}/件"
+            f" · A 类合计 £{base + extra:.2f}/件。{note}")
+
+
+def protection_table(path):
+    """仅读取已发布方案与同一名单下原 P3 的配对差。"""
+    data = pd.read_csv(path)
+    table = data.loc[data.baseline.eq("P3")].pivot(
+        index=["window", "scenario", "a_service_penalty"], columns="metric", values="delta"
+    ).reset_index()
+    table["window"] = table.window.map({"early": "早期", "late": "后期"})
+    return table.rename(columns={"window": "时期", "scenario": "情景", "a_service_penalty": "附加价（£/件）",
+                                 "total_cost": "成本差（£）", "fill": "整体差（百分点）",
+                                 "fill_a": "A 类差（百分点）"}).round(2)
 
 
 def read_slice(folder, name, scene, budget, policy=None):
@@ -107,7 +133,11 @@ def show_plan(st, folder, meta, weeks, orders):
             reason = "当周预算为零。" if week.budget == 0 else ""
             st.info(reason + "本周无新增采购，仍可能有需求。请核对在手库存、在途和缺货情况。")
         return
-    lines["eta_visibility"] = meta.get("config", {}).get("eta_visibility", "confirmed")
+    cfg = meta.get("config", {})
+    lines["eta_visibility"] = cfg.get("eta_visibility", "confirmed")
+    lines["service_target"] = cfg.get("service_target", .9)
+    lines["service_penalty"] = cfg.get("service_penalty", 0.)
+    lines["a_service_penalty"] = cfg.get("a_service_penalty", 0.)
     lines["seed"] = meta["detail_seed"]
     st.subheader("SKU 采购决策")
     st.caption("每行对应一种商品和一个供货渠道。库存与在途取自下单前，拆单时请勿重复加总。模拟到货日仅供事后复盘。")
@@ -146,13 +176,16 @@ def main():
         visibility = st.selectbox("在途订单的到货信息", list(ETA_MODES), format_func=ETA_MODES.get)
         st.caption("默认下单后确认到货日。只见承诺日时，逾期未到的订单按已等待天数更新预计到货时间。")
         target = st.slider("P3 规划期服务目标（%）", 0, 100, 90, 5)
-        penalty = st.number_input("超额缺货影子价格（£/件，0 关闭）", 0.0, 100.0, 0.0, .5)
-        st.caption("影子价格为 0 时，P3 服务目标不生效。提高价格会增加超额缺货的规划成本。")
+        penalty = st.number_input("全品类影子价格（£/件）", 0.0, 100.0, 0.0, .5)
+        a_penalty = st.number_input("A 类商品附加价（£/件）", 0.0, 100.0, 0.0, .5)
+        st.caption("A 类商品按两项之和计算超额缺货惩罚。两项均为 0 时，P3 服务目标不生效。"
+                   "影子价格只影响 P3 选单，不计入实际成本，也不保证达到目标。")
         split = st.checkbox("允许 B+C 拆单候选")
         run = st.form_submit_button("运行并保存到本地")
     if run:
         with st.spinner("正在检查输入并回放三种采购策略"):
-            batch, error = run_experiment(source, skus, ratio, risk, reps, target, penalty, split, visibility)
+            batch, error = run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
+                                          visibility, a_penalty=a_penalty)
         if error:
             st.error(error)
         else:
@@ -173,8 +206,7 @@ def main():
     kind = "UCI 历史销量代理需求" if meta["source"]=="uci" else "合成销量"
     st.caption(f"{kind}　·　{cfg['n_sku']} SKU　·　每组 {meta['repeats']} 次　·　{cfg['test']} 至 {cfg['end']}")
     st.caption("本批到货信息 · " + ETA_MODES[cfg.get("eta_visibility", "confirmed")])
-    if cfg.get("service_penalty"):
-        st.info(f"P3 以 {cfg.get('service_target',.9):.0%} 为规划目标，影子价格 £{cfg['service_penalty']}/件。实际满足率可能低于目标。")
+    st.caption(service_summary(cfg))
     if cfg.get("split_bc"):
         st.info("本批允许 P3 同时从 B 和 C 采购。")
     a,b,c = st.columns(3)
@@ -217,6 +249,12 @@ def main():
                 st.dataframe(check.groupby("variant")[["cost","fill","fill_a","delta_cost","delta_fill_pp"]].mean())
                 st.caption("按基准毛利统一估值，影子价格仅参与选单。")
         if folder == root/"examples"/"uci":
+            comparison = root / "examples/a_service/comparison.csv"
+            if comparison.is_file():
+                with st.expander("A 类服务保护 · 冻结名单的历史对照"):
+                    st.caption("独立于上方筛选。预算 75%，目标 90%，全品类影子价格为零。"
+                               "每行是加权 P3 减原 P3 的 30 组配对均值。成本差为正表示多花，满足率差为正表示改善。")
+                    st.table(protection_table(comparison).set_index(["时期", "情景", "附加价（£/件）"]))
             with st.expander("跨情景复盘 · 全部预算与服务目标"):
                 for name in ("budgets.svg", "service.svg"):
                     st.image((root/"docs"/"figures"/name).read_text(encoding="utf-8"))

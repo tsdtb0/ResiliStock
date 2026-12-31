@@ -40,6 +40,25 @@ class Dashboard(unittest.TestCase):
             self.assertTrue(export[field].eq(value).all(), field)
         self.assertAlmostEqual(export.loc[export.sku == "22423", "forecast"].item(), 32.267997)
 
+    def test_service_settings_and_plan(self):
+        cfg = dict(service_target=.85, service_penalty=.5, a_service_penalty=2.)
+        self.assertIn("A 类合计 £2.50/件", app.service_summary(cfg))
+        self.assertIn("关闭", app.service_summary({}))
+        self.assertIn("目标为 0", app.service_summary(dict(cfg, service_target=0)))
+        app.show_plan(self.ui, self.folder, dict(self.meta, config=cfg), self.weeks, self.orders)
+        data = self.ui.download_button.call_args.args[1]
+        rows = pd.read_csv(io.BytesIO(data))
+        for field, value in cfg.items():
+            self.assertTrue(rows[field].eq(value).all())
+
+    def test_published_protection_comparison(self):
+        frame = app.protection_table(app.root / "examples/a_service/comparison.csv")
+        self.assertEqual(len(frame), 8)
+        row = frame.loc[frame["时期"].eq("后期") & frame["情景"].eq("S1")
+                        & frame["附加价（£/件）"].eq(2)].iloc[0]
+        self.assertEqual((row["成本差（£）"], row["整体差（百分点）"], row["A 类差（百分点）"]),
+                         (88.98, .34, 8.69))
+
     def test_legacy_batch_without_optional_columns(self):
         folder = app.root / "examples" / "split"
         orders = app.read_slice(folder, "orders", "S1", .75, "P3")
@@ -84,12 +103,15 @@ class Dashboard(unittest.TestCase):
             args = launch.call_args.args[0]
             self.assertEqual(args[args.index("--skus") + 1], str(n))
             self.assertIn("--split-bc", args)
+            self.assertNotIn("--a-service-penalty", args)
             self.assertEqual(args[args.index("--eta-visibility") + 1], "confirmed")
             self.assertIsNone(error)
             self.assertEqual(batch.parent, app.root / "results")
-        app.run_experiment("demo", 3, 0, "S1", 1, 90, 0., False, "promised")
+        app.run_experiment("demo", 3, 0, "S1", 1, 90, .5, False, "promised", a_penalty=2.)
         args = launch.call_args.args[0]
         self.assertEqual(args[args.index("--eta-visibility") + 1], "promised")
+        self.assertEqual(args[args.index("--service-penalty") + 1], "0.5")
+        self.assertEqual(args[args.index("--a-service-penalty") + 1], "2.0")
         for stderr, stdout, expected in [("诊断", "日志", "诊断"), ("  ", "日志", "日志"),
                                          ("", "", "退出码 2")]:
             launch.return_value = subprocess.CompletedProcess([], 2, stdout=stdout, stderr=stderr)
