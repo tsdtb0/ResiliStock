@@ -75,6 +75,9 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
     days, test, y, m, winner = data
     n, horizon = len(m.names), len(y) - test
     demand, ev, lags = environment(cfg, m, scenario, y, test, seed)
+    observation = cfg.get("demand_visibility", "requests")
+    if observation not in ("requests", "fulfilled_only"):
+        raise ValueError("demand_visibility 必须为 requests 或 fulfilled_only")
     visibility = cfg.get("eta_visibility", "confirmed")
     if visibility not in ("confirmed", "promised"):
         raise ValueError("eta_visibility 必须为 confirmed 或 promised")
@@ -107,7 +110,10 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
                 incoming = transit[t:t + 28].copy()
                 incoming[0] = 0
                 in_transit = transit[t+1:].sum(axis=0)
-            history = demand[:test + t]
+            # 测试前两种模式共享销量代理。测试期只读本策略昨天及以前的可见记录。
+            # 预测与 P3 的需求抽样必须使用同一份历史，评价仍用完整请求。
+            history = (demand[:test + t] if observation == "requests"
+                       else np.concatenate((y[:test], units[:t]), axis=0))
             fc = predict(history, winner)
             if mode == "P3":
                 q, info = optimize(m, stock, incoming, fc, history, budget, cap, lead,
