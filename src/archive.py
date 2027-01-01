@@ -10,7 +10,7 @@ from .experiment import GROUP, KEY, paired_summary
 from .window_study import POLICIES, compare_windows
 
 ARCHIVES = ("demo", "split", "uci", "prior_year", "fixed_cohort", "frozen_cohort",
-            "eta_sensitivity", "a_service")
+            "eta_sensitivity", "a_service", "demand_visibility")
 AUDITS = ("stock_flow", "weekly_limits", "invoice_total", "paired_demand",
           "candidate_count", "cost_identity")
 
@@ -185,6 +185,23 @@ def check_windows(folder, runs, meta, audit):
     compare("跨期 comparison.csv", pd.read_csv(folder / "comparison.csv"), stats, keys)
 
 
+def check_visibility(folder, runs, meta, audit):
+    from .demand_visibility import DYNAMIC, RATIO, SCENES, paired
+    ref = folder.parent / "frozen_cohort"
+    original = read_json(ref / "run.json")
+    cfg = dict(original["config"], demand_visibility="fulfilled_only")
+    seeds = range(cfg["seed"], cfg["seed"] + original["repeats"])
+    if (meta["config"] != cfg or meta["scenarios"] != list(SCENES) or meta["budget_ratio"] != RATIO
+            or meta["policies"] != list(DYNAMIC) or meta["seeds"] != list(seeds)
+            or meta["detail_seed"] != seeds[0] or meta["backend"] != original["backend"]):
+        raise ValueError("需求观测实验与原批次参数不匹配")
+    check_audit(audit)
+    verify_runs(runs, [RATIO], SCENES, seeds, DYNAMIC)
+    expected = paired(runs, pd.read_csv(ref / "runs.csv"), seeds)
+    compare("需求观测 comparison.csv", pd.read_csv(folder / "comparison.csv"), expected,
+            ["scenario", "policy", "metric"])
+
+
 def check_folder(folder):
     runs = pd.read_csv(folder / "runs.csv")
     study = (folder / "study.json").is_file()
@@ -196,7 +213,9 @@ def check_folder(folder):
         print(f"{folder.name} · {len(runs)} 条回放 · ETA 配对已复核，无 SQL 审计记录。")
         return
     audit = pd.read_csv(folder / "audit.csv")
-    if "a_service_penalties" in meta:
+    if "demand_visibility" in runs:
+        check_visibility(folder, runs, meta, audit)
+    elif "a_service_penalties" in meta:
         check_service(folder, runs, meta, audit)
     elif ("windows" in meta or "frozen_cohort" in meta or folder.name == "prior_year"
           or (folder / "comparison.csv").is_file()):
