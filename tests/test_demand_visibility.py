@@ -11,6 +11,7 @@ import pandas as pd
 
 import run
 from src import simulation
+from src.archive import check_visibility
 from src.data import load_sales, prepare
 from src.demand_visibility import LATE, ROOT, paired
 from src.forecast import validate
@@ -110,3 +111,12 @@ class PublishedVisibility(TestCase):
             delta = runs.loc[mask].set_index("seed")[r.metric] - before[r.metric]
             self.assertAlmostEqual(delta.mean() * (100 if r.metric in ("fill", "fill_a") else 1),
                                    r.delta, places=6)
+
+    def test_archive_reference_metadata(self):
+        folder = ROOT / "examples/demand_visibility"
+        runs = pd.read_csv(folder / "runs.csv")
+        audit = pd.read_csv(folder / "audit.csv")
+        meta = json.loads((folder / "study.json").read_text(encoding="utf-8"))
+        check_visibility(folder, runs, meta, audit)
+        with self.assertRaisesRegex(ValueError, "原批次参数"):
+            check_visibility(folder, runs, dict(meta, reference="examples/uci"), audit)

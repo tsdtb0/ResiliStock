@@ -191,7 +191,9 @@ def check_visibility(folder, runs, meta, audit):
     original = read_json(ref / "run.json")
     cfg = dict(original["config"], demand_visibility="fulfilled_only")
     seeds = range(cfg["seed"], cfg["seed"] + original["repeats"])
-    if (meta["config"] != cfg or meta["scenarios"] != list(SCENES) or meta["budget_ratio"] != RATIO
+    if (meta["reference"] != "examples/frozen_cohort" or original["source_sha256"] != SHA256
+            or original["config"].get("demand_visibility", "requests") != "requests"
+            or meta["config"] != cfg or meta["scenarios"] != list(SCENES) or meta["budget_ratio"] != RATIO
             or meta["policies"] != list(DYNAMIC) or meta["seeds"] != list(seeds)
             or meta["detail_seed"] != seeds[0] or meta["backend"] != original["backend"]):
         raise ValueError("需求观测实验与原批次参数不匹配")

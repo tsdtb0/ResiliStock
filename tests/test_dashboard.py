@@ -35,7 +35,7 @@ class Dashboard(unittest.TestCase):
         self.assertIn("uci_S1_75%_P3_2011-08-29_20261229", name)
         self.assertEqual(export.units.sum(), 518)
         self.assertAlmostEqual(export.spend.sum(), 2337.81)
-        for field, value in dict(source="uci", eta_visibility="confirmed", scenario="S1", budget_ratio=.75, budget=2365.70,
+        for field, value in dict(source="uci", eta_visibility="confirmed", demand_visibility="requests", scenario="S1", budget_ratio=.75, budget=2365.70,
                                  policy="P3", seed=20261229, date="2011-08-29").items():
             self.assertTrue(export[field].eq(value).all(), field)
         self.assertAlmostEqual(export.loc[export.sku == "22423", "forecast"].item(), 32.267997)
@@ -50,6 +50,27 @@ class Dashboard(unittest.TestCase):
         rows = pd.read_csv(io.BytesIO(data))
         for field, value in cfg.items():
             self.assertTrue(rows[field].eq(value).all())
+
+    @patch("dashboard.app.subprocess.run")
+    def test_demand_mode_submission_and_export(self, launch):
+        launch.return_value = subprocess.CompletedProcess([], 0)
+        app.run_experiment("demo", 3, 75, "S1", 1, 90, 0., False)
+        self.assertNotIn("--demand-visibility", launch.call_args.args[0])
+        _, error = app.run_experiment("demo", 3, 75, "S1", 1, 90, 0., False,
+                                      demand_visibility="fulfilled_only")
+        self.assertIsNone(error)
+        args = launch.call_args.args[0]
+        self.assertEqual(args[args.index("--demand-visibility") + 1], "fulfilled_only")
+        launch.reset_mock()
+        _, error = app.run_experiment("demo", 3, 75, "S1", 1, 90, 0., False,
+                                      demand_visibility="invalid")
+        self.assertIn("需求观测", error)
+        launch.assert_not_called()
+        app.show_plan(self.ui, self.folder,
+                      dict(self.meta, config={"demand_visibility": "fulfilled_only"}),
+                      self.weeks, self.orders)
+        rows = pd.read_csv(io.BytesIO(self.ui.download_button.call_args.args[1]))
+        self.assertTrue(rows.demand_visibility.eq("fulfilled_only").all())
 
     def test_published_protection_comparison(self):
         for window in ("early", "late"):

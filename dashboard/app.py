@@ -21,15 +21,18 @@ UCI_HELP = (
 )
 SKU_COUNTS = (3, 10, 30)
 ETA_MODES = {"confirmed": "下单后确认到货日", "promised": "只见承诺日与收货状态"}
+DEMAND_MODES = {"requests": "完整历史请求（含未履约）", "fulfilled_only": "只见本策略已售件数"}
 
 
 def run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
-                   eta_visibility="confirmed", *, a_penalty=0.0):
+                   eta_visibility="confirmed", *, a_penalty=0.0, demand_visibility="requests"):
     """返回新批次目录和错误提示。提交时重新检查工作簿，不依赖界面状态。"""
     if (any(type(v) not in (int, float) or not np.isfinite(v) for v in (target, penalty, a_penalty))
             or not 0 <= target <= 100
             or min(penalty, a_penalty) < 0):
         return None, "请检查服务目标（0 至 100%）和两项影子价格（非负有限数值）。"
+    if demand_visibility not in DEMAND_MODES:
+        return None, "请检查需求观测模式。"
     if source == "uci" and not (root / WORKBOOK).is_file():
         return None, UCI_HELP
     name = "whatif-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -37,6 +40,8 @@ def run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
             "--reps", str(reps), "--budgets", str(ratio / 100), "--scenes", risk, "--name", name,
             "--eta-visibility", eta_visibility,
             "--service-target", str(target / 100), "--service-penalty", str(penalty)]
+    if demand_visibility != "requests":
+        args.extend(["--demand-visibility", demand_visibility])
     if a_penalty:
         args.extend(["--a-service-penalty", str(a_penalty)])
     if split:
@@ -177,8 +182,7 @@ def show_plan(st, folder, meta, weeks, orders):
             st.info(reason + "本周无新增采购，仍可能有需求。请核对在手库存、在途和缺货情况。")
         return
     cfg = meta.get("config", {})
-    if "demand_visibility" in cfg:
-        lines["demand_visibility"] = cfg["demand_visibility"]
+    lines["demand_visibility"] = cfg.get("demand_visibility", "requests")
     lines["eta_visibility"] = cfg.get("eta_visibility", "confirmed")
     lines["service_target"] = cfg.get("service_target", .9)
     lines["service_penalty"] = cfg.get("service_penalty", 0.)
@@ -220,6 +224,8 @@ def main():
         reps = st.selectbox("配对重复次数", [1, 3, 10, 30])
         visibility = st.selectbox("在途订单的到货信息", list(ETA_MODES), format_func=ETA_MODES.get)
         st.caption("默认下单后确认到货日。只见承诺日时，逾期未到的订单按已等待天数更新预计到货时间。")
+        demand_visibility = st.selectbox("采购时可用的需求信息", list(DEMAND_MODES), format_func=DEMAND_MODES.get)
+        st.caption("默认可见完整历史请求。只见已售件数时，缺货导致的未成交数量不会进入预测；评价仍使用完整代理请求。")
         target = st.slider("P3 规划期服务目标（%）", 0, 100, 90, 5)
         penalty = st.number_input("全品类影子价格（£/件）", 0.0, 100.0, 0.0, .5)
         a_penalty = st.number_input("A 类商品附加价（£/件）", 0.0, 100.0, 0.0, .5)
@@ -230,7 +236,7 @@ def main():
     if run:
         with st.spinner("正在检查输入并回放三种采购策略"):
             batch, error = run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
-                                          visibility, a_penalty=a_penalty)
+                                          visibility, a_penalty=a_penalty, demand_visibility=demand_visibility)
         if error:
             st.error(error)
         else:
