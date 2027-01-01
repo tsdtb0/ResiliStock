@@ -177,6 +177,8 @@ def show_plan(st, folder, meta, weeks, orders):
             st.info(reason + "本周无新增采购，仍可能有需求。请核对在手库存、在途和缺货情况。")
         return
     cfg = meta.get("config", {})
+    if "demand_visibility" in cfg:
+        lines["demand_visibility"] = cfg["demand_visibility"]
     lines["eta_visibility"] = cfg.get("eta_visibility", "confirmed")
     lines["service_target"] = cfg.get("service_target", .9)
     lines["service_penalty"] = cfg.get("service_penalty", 0.)
@@ -249,6 +251,8 @@ def main():
     kind = "UCI 历史销量代理需求" if meta["source"]=="uci" else "合成销量"
     st.caption(f"{kind}　·　{cfg['n_sku']} SKU　·　每组 {meta['repeats']} 次　·　{cfg['test']} 至 {cfg['end']}")
     st.caption("本批到货信息 · " + ETA_MODES[cfg.get("eta_visibility", "confirmed")])
+    if cfg.get("demand_visibility") == "fulfilled_only":
+        st.caption("测试期仅用本策略已售数量更新预测和规划，满足率按完整请求评价。")
     st.caption(service_summary(cfg))
     if cfg.get("split_bc"):
         st.info("本批允许 P3 同时从 B 和 C 采购。")
