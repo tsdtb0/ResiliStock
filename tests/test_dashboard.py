@@ -40,6 +40,54 @@ class Dashboard(unittest.TestCase):
             self.assertTrue(export[field].eq(value).all(), field)
         self.assertAlmostEqual(export.loc[export.sku == "22423", "forecast"].item(), 32.267997)
 
+    def test_service_settings_and_plan(self):
+        cfg = dict(service_target=.85, service_penalty=.5, a_service_penalty=2.)
+        self.assertIn("A 类合计 £2.50/件", app.service_summary(cfg))
+        self.assertIn("关闭", app.service_summary({}))
+        self.assertIn("目标为 0", app.service_summary(dict(cfg, service_target=0)))
+        app.show_plan(self.ui, self.folder, dict(self.meta, config=cfg), self.weeks, self.orders)
+        data = self.ui.download_button.call_args.args[1]
+        rows = pd.read_csv(io.BytesIO(data))
+        for field, value in cfg.items():
+            self.assertTrue(rows[field].eq(value).all())
+
+    def test_published_protection_comparison(self):
+        for window in ("early", "late"):
+            for scene in ("S1", "S4"):
+                frame = app.protection_table(app.root / "examples", window, scene)
+                self.assertEqual(frame.shape, (5, 3))
+        frame = app.protection_table(app.root / "examples", "late", "S1")
+        self.assertEqual(frame.loc["P2 动态补货"].tolist(), ["£7,951.13", "63.15%", "93.12%"])
+        self.assertEqual(frame.loc["P3 协同优化"].tolist(), ["£8,528.22", "67.65%", "73.92%"])
+        self.assertEqual(frame.loc["P3 + £2.00/件"].tolist(),
+                         ["£8,617.21 (+88.98)", "67.99% (+0.34)", "82.61% (+8.69)"])
+
+    def test_missing_or_mismatched_archives(self):
+        folder = app.root / "examples"
+        base = pd.read_csv(folder / "frozen_cohort/comparison.csv")
+        prices = pd.read_csv(folder / "a_service/comparison.csv")
+        for inputs in ([FileNotFoundError()], [base, FileNotFoundError()], [base, pd.DataFrame()],
+                       [base, prices.assign(original=0)], [base, prices.assign(n_pairs=1)],
+                       [base, prices.assign(delta=float("nan"))]):
+            ui = Mock()
+            left, right = Mock(), Mock()
+            left.radio.return_value, right.radio.return_value = "late", "S1"
+            ui.columns.return_value = (left, right)
+            with patch.object(pd, "read_csv", side_effect=inputs):
+                app.show_protection(ui)
+            ui.table.assert_not_called()
+            self.assertIn("历史对照暂不可用", ui.info.call_args.args[0])
+
+    @patch("dashboard.app.subprocess.run")
+    def test_invalid_service_parameters(self, launch):
+        for target, base, extra in [(101, 0., 0.), (90, -.1, 0.), (90, 0., -1.), (90, 0., None),
+                                    (90, 0., float("inf")), (90, 0., float("nan"))]:
+            batch, error = app.run_experiment("demo", 3, 75, "S1", 1, target, base, False,
+                                              a_penalty=extra)
+            self.assertIsNone(batch)
+            self.assertIn("影子价格", error)
+        launch.assert_not_called()
+
     def test_legacy_batch_without_optional_columns(self):
         folder = app.root / "examples" / "split"
         orders = app.read_slice(folder, "orders", "S1", .75, "P3")
@@ -84,12 +132,15 @@ class Dashboard(unittest.TestCase):
             args = launch.call_args.args[0]
             self.assertEqual(args[args.index("--skus") + 1], str(n))
             self.assertIn("--split-bc", args)
+            self.assertNotIn("--a-service-penalty", args)
             self.assertEqual(args[args.index("--eta-visibility") + 1], "confirmed")
             self.assertIsNone(error)
             self.assertEqual(batch.parent, app.root / "results")
-        app.run_experiment("demo", 3, 0, "S1", 1, 90, 0., False, "promised")
+        app.run_experiment("demo", 3, 0, "S1", 1, 90, .5, False, "promised", a_penalty=2.)
         args = launch.call_args.args[0]
         self.assertEqual(args[args.index("--eta-visibility") + 1], "promised")
+        self.assertEqual(args[args.index("--service-penalty") + 1], "0.5")
+        self.assertEqual(args[args.index("--a-service-penalty") + 1], "2.0")
         for stderr, stdout, expected in [("诊断", "日志", "诊断"), ("  ", "日志", "日志"),
                                          ("", "", "退出码 2")]:
             launch.return_value = subprocess.CompletedProcess([], 2, stdout=stdout, stderr=stderr)

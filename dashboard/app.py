@@ -5,6 +5,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 root = Path(__file__).resolve().parents[1]
@@ -22,8 +23,13 @@ SKU_COUNTS = (3, 10, 30)
 ETA_MODES = {"confirmed": "下单后确认到货日", "promised": "只见承诺日与收货状态"}
 
 
-def run_experiment(source, skus, ratio, risk, reps, target, penalty, split, eta_visibility="confirmed"):
+def run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
+                   eta_visibility="confirmed", *, a_penalty=0.0):
     """返回新批次目录和错误提示。提交时重新检查工作簿，不依赖界面状态。"""
+    if (any(type(v) not in (int, float) or not np.isfinite(v) for v in (target, penalty, a_penalty))
+            or not 0 <= target <= 100
+            or min(penalty, a_penalty) < 0):
+        return None, "请检查服务目标（0 至 100%）和两项影子价格（非负有限数值）。"
     if source == "uci" and not (root / WORKBOOK).is_file():
         return None, UCI_HELP
     name = "whatif-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -31,6 +37,8 @@ def run_experiment(source, skus, ratio, risk, reps, target, penalty, split, eta_
             "--reps", str(reps), "--budgets", str(ratio / 100), "--scenes", risk, "--name", name,
             "--eta-visibility", eta_visibility,
             "--service-target", str(target / 100), "--service-penalty", str(penalty)]
+    if a_penalty:
+        args.extend(["--a-service-penalty", str(a_penalty)])
     if split:
         args.append("--split-bc")
     try:
@@ -41,6 +49,67 @@ def run_experiment(source, skus, ratio, risk, reps, target, penalty, split, eta_
         message = (result.stderr or "").strip() or (result.stdout or "").strip() or "程序没有返回错误说明。"
         return None, f"实验失败（退出码 {result.returncode}）\n\n{message[-1200:]}"
     return root / "results" / name, None
+
+
+def service_summary(cfg):
+    base = cfg.get("service_penalty", 0)
+    extra = cfg.get("a_service_penalty", 0)
+    target = cfg.get("service_target", .9)
+    if not (base or extra):
+        return "本批 P3 · 服务保护关闭"
+    note = "仅影响选单，不保证实际满足率。" if target else "目标为 0，影子价格不生效。"
+    return (f"本批 P3 · 目标 {target:.0%} · 全品类 £{base:.2f}/件 · A 类附加 £{extra:.2f}/件"
+            f" · A 类合计 £{base + extra:.2f}/件。{note}")
+
+
+def protection_table(folder, window, scene):
+    """对齐两个归档的原 P3，避免把主回测的不同商品组混入对照。"""
+    frozen = pd.read_csv(folder / "frozen_cohort/comparison.csv")
+    variants = pd.read_csv(folder / "a_service/comparison.csv")
+    original = frozen.loc[frozen["scenario"].eq(scene) & frozen["comparison"].isin(labels)]
+    extra = variants.loc[variants["scenario"].eq(scene) & variants["window"].eq(window)
+                         & variants["baseline"].eq("P3")]
+    metrics = ["total_cost", "fill", "fill_a"]
+    if not original["n_pairs"].eq(30).all() or not extra["n_pairs"].eq(30).all():
+        raise ValueError("配对数量不符")
+    base = original.pivot(index="comparison", columns="metric", values=window).loc[list(labels), metrics]
+    prices = extra.pivot(index="a_service_penalty", columns="metric",
+                         values=["protected", "original", "delta"]).loc[[.5, 2.]]
+    values = prices["protected"][metrics]
+    change = prices["delta"][metrics]
+    if (not np.isfinite(base.to_numpy()).all() or not np.isfinite(values.to_numpy()).all()
+            or not np.allclose(prices["original"][metrics], base.loc["P3"], rtol=0, atol=1e-6)
+            or not np.allclose(values - base.loc["P3"], change, rtol=0, atol=1e-6)):
+        raise ValueError("归档中的基准或配对差不一致")
+
+    def row(name, values, diff=None):
+        cells = [f"£{values.total_cost:,.2f}", f"{values.fill:.2f}%", f"{values.fill_a:.2f}%"]
+        if diff is not None:
+            cells = [f"{value} ({delta:+.2f})" for value, delta in zip(cells, diff)]
+        return [name, *cells]
+
+    rows = [row(f"{p} {labels[p]}", base.loc[p]) for p in labels]
+    rows += [row(f"P3 + £{price:.2f}/件", values.loc[price], change.loc[price]) for price in values.index]
+    return pd.DataFrame(rows, columns=["策略", "相关成本", "整体满足率", "A 类满足率"]).set_index("策略")
+
+
+def show_protection(st):
+    st.caption("固定早期选出的 30 种商品，每组 30 个配对种子。周预算 75%，规划目标 90%，"
+               "全品类影子价格为零。此处独立于上方批次和筛选。")
+    left, right = st.columns(2)
+    window = left.radio("测试期", ["late", "early"], horizontal=True,
+                        format_func={"early": "2010 年 8–11 月", "late": "2011 年 8–11 月"}.get)
+    scene = right.radio("历史冲击", ["S1", "S4"], horizontal=True,
+                        format_func={"S1": "S1 供应商 A 停接新单", "S4": "S4 复合冲击"}.get)
+    try:
+        table = protection_table(root / "examples", window, scene)
+    except (OSError, KeyError, TypeError, ValueError):
+        st.info("历史对照暂不可用。请核对 examples 下 frozen_cohort 和 a_service 的 comparison.csv。"
+                "仍可查看当前批次或运行新实验。")
+        return
+    st.table(table)
+    st.caption("加价行括号内是相对原 P3 的变化。成本按英镑计，正值表示多花。满足率按百分点计，正值表示改善。"
+               "两期均已用于研究，结果仅反映这家零售商历史销量下的供货模拟，不能推断通用最优价格。")
 
 
 def read_slice(folder, name, scene, budget, policy=None):
@@ -107,7 +176,11 @@ def show_plan(st, folder, meta, weeks, orders):
             reason = "当周预算为零。" if week.budget == 0 else ""
             st.info(reason + "本周无新增采购，仍可能有需求。请核对在手库存、在途和缺货情况。")
         return
-    lines["eta_visibility"] = meta.get("config", {}).get("eta_visibility", "confirmed")
+    cfg = meta.get("config", {})
+    lines["eta_visibility"] = cfg.get("eta_visibility", "confirmed")
+    lines["service_target"] = cfg.get("service_target", .9)
+    lines["service_penalty"] = cfg.get("service_penalty", 0.)
+    lines["a_service_penalty"] = cfg.get("a_service_penalty", 0.)
     lines["seed"] = meta["detail_seed"]
     st.subheader("SKU 采购决策")
     st.caption("每行对应一种商品和一个供货渠道。库存与在途取自下单前，拆单时请勿重复加总。模拟到货日仅供事后复盘。")
@@ -146,13 +219,16 @@ def main():
         visibility = st.selectbox("在途订单的到货信息", list(ETA_MODES), format_func=ETA_MODES.get)
         st.caption("默认下单后确认到货日。只见承诺日时，逾期未到的订单按已等待天数更新预计到货时间。")
         target = st.slider("P3 规划期服务目标（%）", 0, 100, 90, 5)
-        penalty = st.number_input("超额缺货影子价格（£/件，0 关闭）", 0.0, 100.0, 0.0, .5)
-        st.caption("影子价格为 0 时，P3 服务目标不生效。提高价格会增加超额缺货的规划成本。")
+        penalty = st.number_input("全品类影子价格（£/件）", 0.0, 100.0, 0.0, .5)
+        a_penalty = st.number_input("A 类商品附加价（£/件）", 0.0, 100.0, 0.0, .5)
+        st.caption("A 类商品按两项之和计算超额缺货惩罚。两项均为 0 时，P3 服务目标不生效。"
+                   "影子价格只影响 P3 选单，不计入实际成本，也不保证达到目标。")
         split = st.checkbox("允许 B+C 拆单候选")
         run = st.form_submit_button("运行并保存到本地")
     if run:
         with st.spinner("正在检查输入并回放三种采购策略"):
-            batch, error = run_experiment(source, skus, ratio, risk, reps, target, penalty, split, visibility)
+            batch, error = run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
+                                          visibility, a_penalty=a_penalty)
         if error:
             st.error(error)
         else:
@@ -173,8 +249,7 @@ def main():
     kind = "UCI 历史销量代理需求" if meta["source"]=="uci" else "合成销量"
     st.caption(f"{kind}　·　{cfg['n_sku']} SKU　·　每组 {meta['repeats']} 次　·　{cfg['test']} 至 {cfg['end']}")
     st.caption("本批到货信息 · " + ETA_MODES[cfg.get("eta_visibility", "confirmed")])
-    if cfg.get("service_penalty"):
-        st.info(f"P3 以 {cfg.get('service_target',.9):.0%} 为规划目标，影子价格 £{cfg['service_penalty']}/件。实际满足率可能低于目标。")
+    st.caption(service_summary(cfg))
     if cfg.get("split_bc"):
         st.info("本批允许 P3 同时从 B 和 C 采购。")
     a,b,c = st.columns(3)
@@ -217,9 +292,13 @@ def main():
                 st.dataframe(check.groupby("variant")[["cost","fill","fill_a","delta_cost","delta_fill_pp"]].mean())
                 st.caption("按基准毛利统一估值，影子价格仅参与选单。")
         if folder == root/"examples"/"uci":
+            with st.expander("A 类服务保护 · 冻结名单的历史对照"):
+                show_protection(st)
             with st.expander("跨情景复盘 · 全部预算与服务目标"):
                 for name in ("budgets.svg", "service.svg"):
-                    st.image((root/"docs"/"figures"/name).read_text(encoding="utf-8"))
+                    figure = root / "docs/figures" / name
+                    if figure.is_file():
+                        st.image(figure.read_text(encoding="utf-8"))
     with stock:
         if (folder/"health.csv").is_file():
             health = view("health",True).sort_values("lost",ascending=False)

@@ -49,7 +49,7 @@ const colours=['#627892','#bf6927','#008576'],P=Object.keys(D.policies);
 let b=M.budgets.includes(.75) ? .75 : M.budgets[0],s=M.scenes.includes('S1')?'S1':M.scenes[0],curves=[],ws=[],idx=-1;
 const dateAt=i=>new Date(Date.parse(C.test+'T00:00:00Z')+i*86400000).toISOString().slice(0,10);
 const htmlRow=(cols,cls='')=>'<tr class="'+cls+'">'+cols.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
-$('source').textContent=(M.source==='demo'?'全模拟数据':'UCI 销量代理需求 · 供给模拟')+(C.service_penalty?'　/　服务目标 '+pct(C.service_target??.9,0)+' · £'+C.service_penalty+'/件':'')+(C.split_bc?'　/　B+C 拆单对照':'')+'　/　GBP';
+$('source').textContent=(M.source==='demo'?'全模拟数据':'UCI 销量代理需求 · 供给模拟')+((C.service_penalty||C.a_service_penalty)?'　/　P3 目标 '+pct(C.service_target??.9,0)+' · 全品类 '+money(C.service_penalty??0,2)+'/件 · A 类附加 '+money(C.a_service_penalty??0,2)+'/件':'')+(C.split_bc?'　/　B+C 拆单对照':'')+'　/　GBP';
 $('meta').textContent=C.test+' 至 '+C.end+'　·　'+C.n_sku+' 种商品　·　每组 '+M.repeats+' 次配对试验';
 $('footer').textContent='周预算基准为训练期预计采购额 '+money(M.normal_spend,2)+'。首轮明细使用种子 '+M.detail_seed+'。恢复门槛为 '+pct(C.recovery_target,0)+'。所有采购与供应参数均为研究假设，未计完整会计成本。'+(M.source==='uci'?' 销量来源：Chen (2012), Online Retail II, doi:10.24432/C5CG6D, CC BY 4.0，已筛选并按日汇总。':'');
 M.budgets.forEach(v=>{const el=document.createElement('button');el.textContent=pct(v,0);el.onclick=()=>{b=v;update()};$('budgets').append(el)});
