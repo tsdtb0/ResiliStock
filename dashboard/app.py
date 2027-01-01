@@ -5,6 +5,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 root = Path(__file__).resolve().parents[1]
@@ -25,6 +26,10 @@ ETA_MODES = {"confirmed": "下单后确认到货日", "promised": "只见承诺�
 def run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
                    eta_visibility="confirmed", *, a_penalty=0.0):
     """返回新批次目录和错误提示。提交时重新检查工作簿，不依赖界面状态。"""
+    if (any(type(v) not in (int, float) or not np.isfinite(v) for v in (target, penalty, a_penalty))
+            or not 0 <= target <= 100
+            or min(penalty, a_penalty) < 0):
+        return None, "请检查服务目标（0 至 100%）和两项影子价格（非负有限数值）。"
     if source == "uci" and not (root / WORKBOOK).is_file():
         return None, UCI_HELP
     name = "whatif-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -57,16 +62,54 @@ def service_summary(cfg):
             f" · A 类合计 £{base + extra:.2f}/件。{note}")
 
 
-def protection_table(path):
-    """仅读取已发布方案与同一名单下原 P3 的配对差。"""
-    data = pd.read_csv(path)
-    table = data.loc[data.baseline.eq("P3")].pivot(
-        index=["window", "scenario", "a_service_penalty"], columns="metric", values="delta"
-    ).reset_index()
-    table["window"] = table.window.map({"early": "早期", "late": "后期"})
-    return table.rename(columns={"window": "时期", "scenario": "情景", "a_service_penalty": "附加价（£/件）",
-                                 "total_cost": "成本差（£）", "fill": "整体差（百分点）",
-                                 "fill_a": "A 类差（百分点）"}).round(2)
+def protection_table(folder, window, scene):
+    """对齐两个归档的原 P3，避免把主回测的不同商品组混入对照。"""
+    frozen = pd.read_csv(folder / "frozen_cohort/comparison.csv")
+    variants = pd.read_csv(folder / "a_service/comparison.csv")
+    original = frozen.loc[frozen["scenario"].eq(scene) & frozen["comparison"].isin(labels)]
+    extra = variants.loc[variants["scenario"].eq(scene) & variants["window"].eq(window)
+                         & variants["baseline"].eq("P3")]
+    metrics = ["total_cost", "fill", "fill_a"]
+    if not original["n_pairs"].eq(30).all() or not extra["n_pairs"].eq(30).all():
+        raise ValueError("配对数量不符")
+    base = original.pivot(index="comparison", columns="metric", values=window).loc[list(labels), metrics]
+    prices = extra.pivot(index="a_service_penalty", columns="metric",
+                         values=["protected", "original", "delta"]).loc[[.5, 2.]]
+    values = prices["protected"][metrics]
+    change = prices["delta"][metrics]
+    if (not np.isfinite(base.to_numpy()).all() or not np.isfinite(values.to_numpy()).all()
+            or not np.allclose(prices["original"][metrics], base.loc["P3"], rtol=0, atol=1e-6)
+            or not np.allclose(values - base.loc["P3"], change, rtol=0, atol=1e-6)):
+        raise ValueError("归档中的基准或配对差不一致")
+
+    def row(name, values, diff=None):
+        cells = [f"£{values.total_cost:,.2f}", f"{values.fill:.2f}%", f"{values.fill_a:.2f}%"]
+        if diff is not None:
+            cells = [f"{value} ({delta:+.2f})" for value, delta in zip(cells, diff)]
+        return [name, *cells]
+
+    rows = [row(f"{p} {labels[p]}", base.loc[p]) for p in labels]
+    rows += [row(f"P3 + £{price:.2f}/件", values.loc[price], change.loc[price]) for price in values.index]
+    return pd.DataFrame(rows, columns=["策略", "相关成本", "整体满足率", "A 类满足率"]).set_index("策略")
+
+
+def show_protection(st):
+    st.caption("固定早期选出的 30 种商品，每组 30 个配对种子。周预算 75%，规划目标 90%，"
+               "全品类影子价格为零。此处独立于上方批次和筛选。")
+    left, right = st.columns(2)
+    window = left.radio("测试期", ["late", "early"], horizontal=True,
+                        format_func={"early": "2010 年 8–11 月", "late": "2011 年 8–11 月"}.get)
+    scene = right.radio("历史冲击", ["S1", "S4"], horizontal=True,
+                        format_func={"S1": "S1 供应商 A 停接新单", "S4": "S4 复合冲击"}.get)
+    try:
+        table = protection_table(root / "examples", window, scene)
+    except (OSError, KeyError, TypeError, ValueError):
+        st.info("历史对照暂不可用。请核对 examples 下 frozen_cohort 和 a_service 的 comparison.csv。"
+                "仍可查看当前批次或运行新实验。")
+        return
+    st.table(table)
+    st.caption("加价行括号内是相对原 P3 的变化。成本按英镑计，正值表示多花。满足率按百分点计，正值表示改善。"
+               "两期均已用于研究，结果仅反映这家零售商历史销量下的供货模拟，不能推断通用最优价格。")
 
 
 def read_slice(folder, name, scene, budget, policy=None):
@@ -249,15 +292,13 @@ def main():
                 st.dataframe(check.groupby("variant")[["cost","fill","fill_a","delta_cost","delta_fill_pp"]].mean())
                 st.caption("按基准毛利统一估值，影子价格仅参与选单。")
         if folder == root/"examples"/"uci":
-            comparison = root / "examples/a_service/comparison.csv"
-            if comparison.is_file():
-                with st.expander("A 类服务保护 · 冻结名单的历史对照"):
-                    st.caption("独立于上方筛选。预算 75%，目标 90%，全品类影子价格为零。"
-                               "每行是加权 P3 减原 P3 的 30 组配对均值。成本差为正表示多花，满足率差为正表示改善。")
-                    st.table(protection_table(comparison).set_index(["时期", "情景", "附加价（£/件）"]))
+            with st.expander("A 类服务保护 · 冻结名单的历史对照"):
+                show_protection(st)
             with st.expander("跨情景复盘 · 全部预算与服务目标"):
                 for name in ("budgets.svg", "service.svg"):
-                    st.image((root/"docs"/"figures"/name).read_text(encoding="utf-8"))
+                    figure = root / "docs/figures" / name
+                    if figure.is_file():
+                        st.image(figure.read_text(encoding="utf-8"))
     with stock:
         if (folder/"health.csv").is_file():
             health = view("health",True).sort_values("lost",ascending=False)

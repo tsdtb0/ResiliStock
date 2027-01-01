@@ -1,4 +1,4 @@
-"""浏览器验收。只读取公开样例，生成五张页面截图并试跑合成数据。"""
+"""浏览器验收。只读取公开样例，保存页面截图并试跑合成数据。"""
 import csv
 import subprocess
 import sys
@@ -48,7 +48,14 @@ def check():
             page.get_by_text("P3 服务目标不生效", exact=False).first.wait_for()
             page.get_by_text("本批 P3 · 服务保护关闭", exact=True).first.wait_for()
             page.get_by_text("A 类服务保护 · 冻结名单的历史对照", exact=True).first.click()
-            page.locator('table').filter(has_text="88.98").first.wait_for()
+            history = page.locator("table").filter(has_text="P2 动态补货").first
+            history.get_by_text("£8,617.21 (+88.98)", exact=True).wait_for()
+            assert "93.12%" in history.inner_text() and "82.61% (+8.69)" in history.inner_text()
+            history.screenshot(path=DEST/"service.png")
+            page.get_by_text("S4 复合冲击", exact=True).first.click()
+            history.get_by_text("93.61%", exact=True).wait_for()
+            page.get_by_text("2010 年 8–11 月", exact=True).first.click()
+            history.get_by_text("61.64% (-1.68)", exact=True).wait_for()
             page.get_by_text("A 类服务保护 · 冻结名单的历史对照", exact=True).first.click()
             page.screenshot(path=DEST/"overview.png")
             for title, name in [("库存健康","inventory"),("供应商表现","suppliers"),("周采购单","plan")]:
