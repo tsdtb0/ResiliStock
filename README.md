@@ -42,10 +42,15 @@ python -m streamlit run dashboard/app.py
 ```bash
 python -m pip install -r requirements.txt
 python check_environment.py
+python review.py --archive
 python -m unittest discover -s tests -v
 python run.py --skus 3 --scenes S0 S1 --name smoke
 python review.py results/smoke
 ```
+
+**核对公开归档**　`python review.py --archive` 直接检查仓库中的八个样例，无需下载工作簿或重跑研究。指定 `python review.py --archive examples/uci` 可单独核对主实验。跨期和敏感性研究会读取同级目录的基准记录，请保留完整的 `examples/` 目录。程序对照元数据检查回放组合、成本与需求，复算对应的汇总和配对统计，并核对已有的审计错误数。ETA 对照仅有回放与配对记录。归档检查不能重建缺失的数据库流水，也不能证明原始交易或模拟假设正确。
+
+**核对本地完整批次**　`python review.py results/smoke` 只读打开已完成批次的 `resilistock.db`，检查 SQLite 完整性，执行六项 SQL 审计，并对照 `run.json` 检查回放和汇总。库存与订单等明细核账覆盖首个种子。若仍有未合入的事务文件，请先正常关闭写入程序。两种入口均以退出码 0 表示通过，缺文件、审计异常或数据不符时返回非零退出码。
 
 完整回测使用 UCI 官方数据。每次运行新建一个批次，已存在的名称不能覆盖。使用 `--config` 时先检查字段类型、数值与日历；实验失败时清理本次未完成的批次。正式实验会进行多轮整数规划，耗时高于上面的合成样例。
 
