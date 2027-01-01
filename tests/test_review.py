@@ -35,14 +35,17 @@ class Review(TestCase):
         compute(self.folder, dict(cfg, n_sku=3), "demo", None, [.75], ["S1"], 2, "scipy", 1)
 
     def review(self, success, message):
-        before = {p.name: (p.stat().st_mtime_ns, p.read_bytes()) for p in self.folder.iterdir()}
+        def snapshot():
+            return {p.relative_to(self.folder): (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None)
+                    for p in self.folder.rglob("*")}
+
+        before = snapshot()
         output = io.StringIO()
         with patch.object(sys, "argv", ["review.py", str(self.folder)]), \
                 redirect_stderr(output), redirect_stdout(output):
             self.assertEqual(review.main(), 0 if success else 1, output.getvalue())
         self.assertIn(message, output.getvalue())
-        self.assertEqual(before, {p.name: (p.stat().st_mtime_ns, p.read_bytes())
-                                  for p in self.folder.iterdir()})
+        self.assertEqual(before, snapshot())
 
     def test_database_cli_and_tampering(self):
         self.batch()
