@@ -25,7 +25,8 @@ def main():
         file="requirements-extra.txt" if args.extra else "requirements.txt"
         raise SystemExit(f"缺少 {absent}。请执行 python -m pip install -r {file}")
     with sqlite3.connect(":memory:") as db:
-        assert db.execute("SELECT 1").fetchone() == (1,)
+        if db.execute("SELECT 1").fetchone() != (1,):
+            raise SystemExit("SQLite 查询检查失败。")
     import numpy as np
     from src.planning import solve
     for engine in (["scipy","pulp"] if args.extra else ["scipy"]):
@@ -34,9 +35,11 @@ def main():
         if idx.tolist()!=[1]:
             raise SystemExit(f"{engine} 计算结果不符合预期。")
         print(engine, "整数规划检查通过")
-    for f in ["config/base.json","sql/indexes.sql","sql/audit.sql","dashboard/report.html"]:
-        if not (Path(__file__).parent/f).is_file():
-            raise SystemExit(f"缺少 {f}。请完整解压项目目录。")
+    for f in ["config/base.json", "sql/indexes.sql", "sql/audit.sql", "sql/business_analysis.sql",
+              "review.py", "src/archive.py", "dashboard/report.html"]:
+        path = Path(__file__).parent / f
+        if not path.is_file() or not path.read_text(encoding="utf-8").strip():
+            raise SystemExit(f"缺少或空白文件 {f}。请完整解压项目目录。")
     print("ResiliStock 环境检查通过")
 if __name__=="__main__":
     main()
