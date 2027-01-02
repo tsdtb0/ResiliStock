@@ -1,6 +1,7 @@
 """Regression checks for exported supplier mappings and SQL trace completeness."""
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -26,8 +27,8 @@ class EngineeringIntegrity(TestCase):
         cls.audit = (ROOT / "sql/audit.sql").read_text(encoding="utf-8")
 
     def check_corruption(self, statement, check):
-        with sqlite3.connect(":memory:") as cx:
-            with sqlite3.connect(self.out / "resilistock.db") as original:
+        with closing(sqlite3.connect(":memory:")) as cx:
+            with closing(sqlite3.connect(self.out / "resilistock.db")) as original:
                 original.backup(cx)
             self.assertTrue(all(v == 0 for _, v in cx.execute(self.audit)))
             cx.execute(statement)

@@ -6,6 +6,25 @@ import pandas as pd
 MODELS = ("MA28", "SES", "Croston", "SBA")
 
 
+def adjust_stockouts(before, sold, closing):
+    """只用截至当日可见的销售和库存。开售前无货的日子不参与均值估计。"""
+    # 测试前没有可用库存记录，沿用历史销量代理。用未修正的历史避免递归放大。
+    prior = before[-56:]
+    if not len(sold):
+        return sold.astype(float)
+
+    def trailing(values):
+        sums = np.vstack((np.zeros(values.shape[1]), values.cumsum(axis=0)))
+        ends = np.arange(len(prior), len(values))
+        return sums[ends] - sums[np.maximum(0, ends - 56)]
+
+    total = trailing(np.vstack((prior, sold)))
+    days = trailing(np.vstack((np.ones_like(prior, dtype=bool), sold + closing > 0)))
+    fallback = np.broadcast_to(prior.mean(axis=0), sold.shape).copy()
+    mean = np.divide(total, days, out=fallback, where=days > 0)
+    return np.where(closing > 0, sold, np.maximum(sold, mean))
+
+
 def intermittent(history, alpha=.12):
     """按非零事件更新需求量与间隔，第一次间隔从样本首日算起。"""
     rates = np.zeros(history.shape[1], dtype=float)

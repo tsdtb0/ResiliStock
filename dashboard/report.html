@@ -50,6 +50,8 @@ let b=M.budgets.includes(.75) ? .75 : M.budgets[0],s=M.scenes.includes('S1')?'S1
 const dateAt=i=>new Date(Date.parse(C.test+'T00:00:00Z')+i*86400000).toISOString().slice(0,10);
 const htmlRow=(cols,cls='')=>'<tr class="'+cls+'">'+cols.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
 $('source').textContent=(M.source==='demo'?'全模拟数据':'UCI 销量代理需求 · 供给模拟')+((C.service_penalty||C.a_service_penalty)?'　/　P3 目标 '+pct(C.service_target??.9,0)+' · 全品类 '+money(C.service_penalty??0,2)+'/件 · A 类附加 '+money(C.a_service_penalty??0,2)+'/件':'')+(C.demand_visibility==='fulfilled_only'?'　/　测试期只观察已售件数':'')+(C.split_bc?'　/　B+C 拆单对照':'')+'　/　GBP';
+if(C.demand_visibility==='stockout_adjusted') $('source').textContent+='　/　销量与库存修正';
+if(C.a_priority) $('source').textContent+='　/　A 类优先 '+pct(C.service_target??.9,0);
 $('meta').textContent=C.test+' 至 '+C.end+'　·　'+C.n_sku+' 种商品　·　每组 '+M.repeats+' 次配对试验';
 $('footer').textContent='周预算基准为训练期预计采购额 '+money(M.normal_spend,2)+'。首轮明细使用种子 '+M.detail_seed+'。恢复门槛为 '+pct(C.recovery_target,0)+'。所有采购与供应参数均为研究假设，未计完整会计成本。'+(M.source==='uci'?' 销量来源：Chen (2012), Online Retail II, doi:10.24432/C5CG6D, CC BY 4.0，已筛选并按日汇总。':'');
 M.budgets.forEach(v=>{const el=document.createElement('button');el.textContent=pct(v,0);el.onclick=()=>{b=v;update()};$('budgets').append(el)});
@@ -64,6 +66,8 @@ function update(){
  const cells=[['协同优化相关成本',money(x.total_cost),'含缺货损失 '+money(x.lost_margin)],['需求数量满足率',pct(x.fill,2),'A 类商品 '+pct(x.fill_a,2)],['平均库存金额',money(x.avg_inventory),'按固定参考采购价计算'],['应急采购占比',pct(x.emergency,2),'应急采购件数 ÷ 总采购件数']];
  $('stats').innerHTML=cells.map(([l,v,t])=>'<div class="stat"><p>'+l+'</p><b>'+v+'</b><small>'+t+'</small></div>').join('');
  $('comparison').innerHTML=rows.map(r=>htmlRow([D.policies[r.policy],money(r.total_cost),money(r.cost_p90),pct(r.fill,2),pct(r.fill_p10,2),pct(r.fill_a,2),money(r.avg_inventory),s==='S0'?'不适用':r.recovered+' / '+r.n],r.policy==='P3'?'chosen':'')).join('');
+ if(s!=='S0' && x.stable_28!=null)
+   $('message').textContent+=' P3 在冲击后 28 天内连续两个完整七日段都达标的比例为 '+pct(x.stable_28,1)+'。';
  curves=P.map(p=>D.curves.find(a=>a.b===b&&a.s===s&&a.p===p).v);
  $('period').textContent='首轮明细，非多轮均值。'+(s==='S0'?'正常运营，无额外冲击。':'浅橙色区域为 '+M.event_start+' 至 '+M.event_last+'。');
  const last=$('date').value;

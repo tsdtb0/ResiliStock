@@ -1,7 +1,44 @@
-"""从首轮模拟流水计算库存与供货指标。"""
+"""逐轮恢复指标，以及首轮库存与供货明细。"""
+import numpy as np
 import pandas as pd
 
 KEYS = ["budget_ratio", "scenario", "policy", "seed"]
+
+
+def sustained_day(requested, filled, threshold):
+    """从冲击后的第 1 天起，找两个连续且不重叠的达标周，返回确认日。"""
+    if len(requested) < 14:
+        return np.nan
+    def weekly(values):
+        sums = np.r_[0, np.cumsum(values)]
+        return sums[7:] - sums[:-7]
+    need = weekly(requested)
+    good = (need > 0) & (weekly(filled) >= threshold * need)
+    hits = np.flatnonzero(good[:-7] & good[7:])
+    return int(hits[0]) + 14 if hits.size else np.nan
+
+
+def resilience(requested, filled, a_mask, cfg, scenario):
+    """S0 使用同一日历段作对照。没有完整随访的固定期限指标保留空值。"""
+    start = cfg["event_offset"]
+    end = start + cfg["event_days"]
+    need = requested.sum(axis=1)
+    served = filled.sum(axis=1)
+    volume = need[start:end].sum()
+    result = dict(event_fill=served[start:end].sum() / volume if volume else np.nan,
+                  lost_through_28=int((need - served)[start:end+28].sum())
+                  if len(need) >= end + 28 else np.nan)
+    target = cfg["recovery_target"]
+    day = a_day = np.nan
+    if scenario != "S0":
+        day = sustained_day(need[end:], served[end:], target)
+        a_day = sustained_day(requested[end:, a_mask].sum(axis=1),
+                              filled[end:, a_mask].sum(axis=1), target)
+    result.update(stable_day=day, stable_a_day=a_day)
+    for limit in (14, 28):
+        result[f"stable_{limit}"] = (int(day <= limit) if scenario != "S0"
+                                     and len(need) >= end + limit else np.nan)
+    return result
 
 
 def inventory_health(inventory, products):

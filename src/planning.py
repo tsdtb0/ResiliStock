@@ -98,7 +98,7 @@ def candidates(m, stock, incoming, fc, caps, lead, split_bc=False):
 
 
 def evaluate(options, m, stock, incoming, history, fc, lead, rng, draws,
-             target=.9, penalty=0.0, a_penalty=0.0):
+             target=.9, penalty=0.0, a_penalty=0.0, *, priority=False):
     """独立的 28 天前瞻抽样。每个方案共享需求、交期样本。"""
     n, k, _ = options.shape
     horizon = 28
@@ -121,29 +121,38 @@ def evaluate(options, m, stock, incoming, history, fc, lead, rng, draws,
     shortage = lost[:, -1].mean(axis=0) * m.loss[:, None]
     premium = (options * (m.unit - m.cost[:, None])[:, None, :]).sum(axis=2)
     # 仅在选单时加入超出允许缺货量的影子价格（英镑/件）。
-    if penalty or a_penalty:
+    if penalty or a_penalty or priority:
         allowed = (1 - target) * demand.sum(axis=1)[:, :, None]
         excess = np.maximum(0, lost[:, -1] - allowed)
         # 每个 SKU 单独计算超额缺货。A 类的附加项与全品类项共享目标。
         rate = penalty + a_penalty * (m.abc == "A")[:, None] if a_penalty else penalty
-        shortage += 100 * rate * excess.mean(axis=0)
+        slack = excess.mean(axis=0)
+        shortage += 100 * rate * slack
+        if priority:
+            return holding + shortage + premium, slack * (m.abc == "A")[:, None]
     return holding + shortage + premium
 
 
-def solve(options, scores, unit, budget, caps, backend="scipy", gap=.002):
+def solve(options, scores, unit, budget, caps, backend="scipy", gap=.002, *, priority=None):
     """求解每个 SKU 恰选一项的 0-1 规划。返回方案索引与周内金额。"""
     n, k, _ = options.shape
     spend = (options * unit[:, None, :]).sum(axis=2)
     if budget == 0 or not np.any(options):
         return np.zeros(n, dtype=int), spend
-    # 剔除比不买还差的候选，同数量只保留首项，避免等价分支。
+    # 第一阶段只比较 A 类预计超额缺货件数，预算不足时也有空单可行解。
+    if priority is not None:
+        first, _ = solve(options, priority, unit, budget, caps, backend, gap=0.)
+        limit = priority[np.arange(n), first].sum()
+    # 高成本但能减少 A 类缺口的候选必须保留。
     mask = np.zeros((n, k), dtype=bool)
     mask[:, 0] = True
     for i in range(n):
         seen = {tuple(options[i, 0])}
         for j in range(1, k):
             entry = tuple(options[i, j])
-            if entry in seen or spend[i, j] > budget or scores[i, j] >= scores[i, 0] - 1e-8:
+            helps = priority is not None and priority[i, j] < priority[i, 0] - 1e-8
+            if (entry in seen or spend[i, j] > budget
+                    or (not helps and scores[i, j] >= scores[i, 0] - 1e-8)):
                 continue
             seen.add(entry)
             mask[i, j] = True
@@ -152,6 +161,9 @@ def solve(options, scores, unit, budget, caps, backend="scipy", gap=.002):
     money = spend[owner, col]
     resources = np.vstack([money, options[owner, col].T])
     limits = np.r_[budget, caps]
+    if priority is not None:
+        resources = np.vstack((resources, priority[owner, col]))
+        limits = np.r_[limits, limit + 1e-7]
     # 最小化相对不下单的成本增量
     objective = scores[owner, col] - scores[owner, 0]
     if backend == "scipy":
@@ -173,25 +185,29 @@ def solve(options, scores, unit, budget, caps, backend="scipy", gap=.002):
         for row in groups:
             model += pulp.lpSum(xs[j] for j in np.flatnonzero(row)) == 1
         for row, bound in zip(resources, limits):
-            model += pulp.lpDot(row.tolist(), xs) <= int(bound)
+            model += pulp.lpDot(row.tolist(), xs) <= float(bound)
         status = model.solve(pulp.PULP_CBC_CMD(gapRel=gap, msg=False, threads=1))
         if pulp.LpStatus[status] != "Optimal":
             raise RuntimeError("CBC 求解失败 " + pulp.LpStatus[status])
         chosen = np.array([x.value() > .5 for x in xs])
     else:
         raise ValueError("求解器需为 scipy 或 pulp")
-    if not np.array_equal(owner[chosen], np.arange(n)) or (resources[:, chosen].sum(axis=1) > limits).any():
+    if (not np.array_equal(owner[chosen], np.arange(n))
+            or (resources[:, chosen].sum(axis=1) > limits + 1e-6).any()):
         raise RuntimeError("未得到满足预算、产能和每件商品单选限制的解。")
     return col[chosen], spend
 
 
 def optimize(m, stock, incoming, fc, history, budget, caps, lead, seed, cfg, backend):
     options = candidates(m, stock, incoming, fc, caps, lead, cfg.get("split_bc", False))
-    scores = evaluate(options, m, stock, incoming, history, fc, lead,
+    protect = cfg.get("a_priority", False)
+    result = evaluate(options, m, stock, incoming, history, fc, lead,
                       np.random.default_rng(seed), cfg["planning_draws"],
                       cfg.get("service_target", .9), cfg.get("service_penalty", 0.0),
-                      cfg.get("a_service_penalty", 0.0))
-    picks, costs = solve(options, scores, m.unit, budget, caps, backend, cfg["mip_gap"])
+                      cfg.get("a_service_penalty", 0.0), priority=protect)
+    scores, priority = result if protect else (result, None)
+    picks, costs = solve(options, scores, m.unit, budget, caps, backend, cfg["mip_gap"],
+                         priority=priority)
     ii = np.arange(len(stock))
     selected = options[ii, picks]
     return selected, (options, scores, costs, picks)

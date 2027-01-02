@@ -58,6 +58,11 @@ def check():
             history.get_by_text("61.64% (-1.68)", exact=True).wait_for()
             page.get_by_text("A 类服务保护 · 冻结名单的历史对照", exact=True).first.click()
             page.screenshot(path=DEST/"overview.png")
+            section = page.get_by_text("缺货修正与持续恢复 · 七组历史对照", exact=True).first
+            section.click()
+            page.get_by_text("平均相关成本最低", exact=False).first.wait_for()
+            page.get_by_text("23/30", exact=True).first.wait_for()
+            section.click()
             for title, name in [("库存健康","inventory"),("供应商表现","suppliers"),("周采购单","plan")]:
                 page.get_by_role("tab",name=title).click()
                 page.wait_for_timeout(600)
@@ -92,6 +97,9 @@ def check():
                 page.get_by_text("导出当周采购清单", exact=True).first.wait_for()
                 sidebar.get_by_text("合成销售", exact=True).click()
                 page.get_by_text("python -m src.download", exact=True).first.wait_for(state="detached")
+            page.get_by_role("combobox", name="采购时可用的需求信息").click()
+            page.get_by_role("option", name="销量与库存修正").click()
+            page.get_by_text("A 类优先选单", exact=True).first.click()
             extra = page.locator('[data-testid="stNumberInput"]').filter(has_text="A 类商品附加价").locator("input")
             assert float(extra.input_value()) == 0
             extra.fill("2")
@@ -100,11 +108,14 @@ def check():
             page.get_by_text("实验已生成 · 3 SKU", exact=True).first.wait_for(timeout=90000)
             page.get_by_text("合成销量　·　3 SKU", exact=False).first.wait_for()
             page.get_by_text("A 类合计 £2.00/件", exact=False).first.wait_for()
+            page.get_by_text("销量与库存修正已启用", exact=False).first.wait_for()
             with page.expect_download() as offline:
                 page.get_by_text("保存离线复盘页", exact=True).first.click()
             preview = browser.new_page()
             preview.set_content(offline.value.path().read_text(encoding="utf-8"))
             assert "A 类附加 £2.00/件" in preview.locator("#source").inner_text()
+            assert "A 类优先" in preview.locator("#source").inner_text()
+            assert "销量与库存修正" in preview.locator("#source").inner_text()
             preview.close()
             assert not page.locator('[data-testid="stException"]').count()
             assert not errors, errors
