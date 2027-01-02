@@ -10,7 +10,7 @@ from .experiment import GROUP, KEY, paired_summary
 from .window_study import POLICIES, compare_windows
 
 ARCHIVES = ("demo", "split", "uci", "prior_year", "fixed_cohort", "frozen_cohort",
-            "eta_sensitivity", "a_service", "demand_visibility")
+            "eta_sensitivity", "a_service", "demand_visibility", "resilience")
 AUDITS = ("stock_flow", "weekly_limits", "invoice_total", "paired_demand",
           "candidate_count", "cost_identity")
 
@@ -205,6 +205,10 @@ def check_visibility(folder, runs, meta, audit):
 
 
 def check_folder(folder):
+    if folder.name == "resilience" or (folder / "rosters.csv").exists():
+        from .resilience_report import process
+        process(folder)
+        return
     runs = pd.read_csv(folder / "runs.csv")
     study = (folder / "study.json").is_file()
     meta = read_json(folder / ("study.json" if study else "run.json"))

@@ -1,5 +1,6 @@
 """配对实验与汇总。所有路径只在本次输出目录写文件。"""
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -39,6 +40,11 @@ def paired_summary(runs):
                     diff_p10=("delta_cost", lambda x:x.quantile(.1)),
                     diff_p90=("delta_cost", lambda x:x.quantile(.9)),
                     both_better=("both_better", "mean")).reset_index()
+    if "stable_day" in pairs:
+        extra = g.agg(event_fill=("event_fill", "mean"), lost_through_28=("lost_through_28", "mean"),
+                      stable_14=("stable_14", "mean"), stable_28=("stable_28", "mean"),
+                      stable=("stable_day", "count"), stable_a=("stable_a_day", "count"))
+        summary = summary.join(extra, on=GROUP)
     return pairs, summary
 
 
@@ -116,7 +122,7 @@ def compute_from_sales(out, cfg, source, path, budgets, scenes, reps, backend, w
               "forecasts":accuracy, "runs":pairs, "summary":summary, **detail}
     tables["health"] = inventory_health(tables["inventory"], tables["products"])
     tables["performance"] = supplier_performance(tables["orders"], suppliers, meta)
-    with sqlite3.connect(out / "resilistock.db") as db:
+    with closing(sqlite3.connect(out / "resilistock.db")) as db, db:
         for name, frame in tables.items():
             frame.to_csv(out / f"{name}.csv", index=False, encoding="utf-8-sig", float_format="%.8f")
             frame.to_sql(name, db, index=False, if_exists="fail", chunksize=3000)

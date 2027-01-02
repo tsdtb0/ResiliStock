@@ -1,5 +1,6 @@
 """读完成的批次，生成离线 HTML 与可编辑的 Markdown 简报。"""
 from pathlib import Path
+from contextlib import closing
 import json
 import sqlite3
 import pandas as pd
@@ -19,6 +20,10 @@ def write_report(out, meta, table, orders, opts):
                   f" £{cfg['a_service_penalty']}/件的选单影子价格（不计入实际成本）")
     if cfg.get("demand_visibility") == "fulfilled_only":
         label += "，测试期仅用本策略已售数量更新预测和规划，满足率按完整请求评价"
+    if cfg.get("demand_visibility") == "stockout_adjusted":
+        label += "，测试期依据销量与库存状态修正缺货日，满足率按完整请求评价"
+    if cfg.get("a_priority"):
+        label += f"，P3 优先减少 A 类超过允许范围的预计缺货量（目标 {cfg.get('service_target', .9):.0%}）"
     if cfg.get("eta_visibility", "confirmed") == "promised":
         label += "，采购时仅见承诺到货日，逾期按观测更新"
     if cfg.get("split_bc"):
@@ -51,6 +56,15 @@ def write_report(out, meta, table, orders, opts):
         chunks.append(f"|{r.budget_ratio:.0%}|{SCENES[r.scenario]}|{RULES[r.policy]}|"
                       f"{r.total_cost:,.0f}|{r.cost_p90:,.0f}|{r.fill:.2%}|{r.fill_p10:.2%}|"
                       f"{r.fill_a:.2%}|{r.avg_inventory:,.0f}|{recovery}|".replace("nan%", "无需求"))
+    if "stable" in table and table.scenario.ne("S0").any():
+        chunks.extend(["", "## 持续恢复", "",
+                       "事件结束后，首次出现连续两个完整七日段均达标时确认恢复。期限内未达标计入分母，随访不足留空。", "",
+                       "|预算|场景|策略|14 天内|28 天内|全期确认次数|A 类确认次数|",
+                       "|---|---|---|---:|---:|---:|---:|"])
+        for r in table[table.scenario != "S0"].itertuples():
+            rates = ["—" if pd.isna(v) else f"{v:.1%}" for v in (r.stable_14, r.stable_28)]
+            chunks.append(f"|{r.budget_ratio:.0%}|{r.scenario}|{r.policy}|{rates[0]}|{rates[1]}|"
+                          f"{r.stable}/{r.n}|{r.stable_a}/{r.n}|")
     chosen = opts[(opts.selected == 1) & (opts.budget_ratio == focus) & (opts.spend > 0)]
     if len(chosen):
         pick = chosen.sort_values(["date","scenario","vs_skip"], ascending=[True,True,False]).iloc[0]
@@ -59,7 +73,7 @@ def write_report(out, meta, table, orders, opts):
             f"选预计减少损失最多的一项。{pick.date}，{pick.scenario}，商品 {pick.sku}，"
             f"在手 {pick.stock} 件，在途 {pick.inbound} 件。选择 A / B / C 各购 "
             f"{int(pick.a)} / {int(pick.b)} / {int(pick.c)} 件，采购支出 £{pick.spend:.2f}。"
-            f"与当周不采购相比，模型预计未来 28 天规划目标值减少 £{pick.vs_skip:.2f}。"
+            f"与当周不采购相比，模型预计未来 28 天规划成本变化 £{-pick.vs_skip:+.2f}。"
             "该值包含启用的服务惩罚。到货与缺货可在本地批次的 inventory.csv 中核对。"])
     chunks.extend(["", "## 适用边界与复核", "",
         f"- 周预算按训练期预计周采购额 £{meta['normal_spend']:,.2f} 乘预算比例计算。复合风险期间另降 20%。",
@@ -78,7 +92,7 @@ def write_report(out, meta, table, orders, opts):
 def publish(out):
     out = Path(out)
     meta = json.loads((out/"run.json").read_text(encoding="utf-8"))
-    with sqlite3.connect(out/"resilistock.db") as db:
+    with closing(sqlite3.connect(out/"resilistock.db")) as db:
         fetch = lambda sql: pd.read_sql_query(sql, db)
         summary = fetch("SELECT * FROM summary")
         weeks = fetch("SELECT * FROM weeks WHERE policy='P3' ORDER BY date")

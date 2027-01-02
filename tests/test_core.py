@@ -1,5 +1,6 @@
 """项目根目录执行 python -m unittest discover -s tests -v。"""
 from pathlib import Path
+from contextlib import closing
 from unittest import TestCase
 from unittest.mock import patch
 from tempfile import TemporaryDirectory
@@ -145,6 +146,6 @@ class Study(TestCase):
             page=(out/"dashboard.html").read_text(encoding="utf-8")
             self.assertNotIn("__DATA_JSON__",page)
             self.assertNotIn("NaN",page)
-            with sqlite3.connect(out/"resilistock.db") as cx:
+            with closing(sqlite3.connect(out/"resilistock.db")) as cx:
                 self.assertEqual(cx.execute("SELECT count(*) FROM runs").fetchone()[0],6)
                 self.assertEqual(cx.execute("PRAGMA integrity_check").fetchone()[0],"ok")

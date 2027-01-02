@@ -2,7 +2,10 @@
 import numpy as np
 import pandas as pd
 from .planning import delays, greedy, optimize
-from .forecast import predict
+from .forecast import adjust_stockouts, predict
+from .metrics import resilience
+
+DEMAND_MODES = ("requests", "fulfilled_only", "stockout_adjusted")
 
 RULES = {"P1": "固定目标", "P2": "动态补货", "P3": "协同优化"}
 SCENES = {"S0": "正常运营", "S1": "A 停接新单", "S2": "重点商品需求激增",
@@ -76,8 +79,8 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
     n, horizon = len(m.names), len(y) - test
     demand, ev, lags = environment(cfg, m, scenario, y, test, seed)
     observation = cfg.get("demand_visibility", "requests")
-    if observation not in ("requests", "fulfilled_only"):
-        raise ValueError("demand_visibility 必须为 requests 或 fulfilled_only")
+    if observation not in DEMAND_MODES:
+        raise ValueError(f"demand_visibility 必须属于 {DEMAND_MODES}")
     visibility = cfg.get("eta_visibility", "confirmed")
     if visibility not in ("confirmed", "promised"):
         raise ValueError("eta_visibility 必须为 confirmed 或 promised")
@@ -112,8 +115,13 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
                 in_transit = transit[t+1:].sum(axis=0)
             # 测试前两种模式共享销量代理。测试期只读本策略昨天及以前的可见记录。
             # 预测与 P3 的需求抽样必须使用同一份历史，评价仍用完整请求。
-            history = (demand[:test + t] if observation == "requests"
-                       else np.concatenate((y[:test], units[:t]), axis=0))
+            if observation == "requests":
+                history = demand[:test + t]
+            else:
+                observed = units[:t]
+                if observation == "stockout_adjusted" and mode != "P1":
+                    observed = adjust_stockouts(y[:test], observed, ends[:t])
+                history = np.concatenate((y[:test], observed), axis=0)
             fc = predict(history, winner)
             if mode == "P3":
                 q, info = optimize(m, stock, incoming, fc, history, budget, cap, lead,
@@ -181,6 +189,7 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
         fill_a=ratio(units[:, a].sum(), req[:, a].sum()), avg_inventory=ends.mean(axis=0) @ m.cost / 100,
         stockout_days=int((units < req).sum()), emergency=ratio(ordered[:, 2].sum(), ordered.sum()),
         ttr=ttr, recovery=state, end_stock=int(stock.sum()), end_inbound=int(remaining.sum()))
+    stats.update(resilience(req, units, a, cfg, scenario))
     # 从所有种子的实际需求和履约矩阵分组，不用首个种子的流水代表全样本。
     if groups is not None:
         for name in np.unique(groups):

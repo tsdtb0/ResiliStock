@@ -21,11 +21,13 @@ UCI_HELP = (
 )
 SKU_COUNTS = (3, 10, 30)
 ETA_MODES = {"confirmed": "下单后确认到货日", "promised": "只见承诺日与收货状态"}
-DEMAND_MODES = {"requests": "完整历史请求（含未履约）", "fulfilled_only": "只见本策略已售件数"}
+DEMAND_MODES = {"requests": "完整历史请求（含未履约）", "fulfilled_only": "只见本策略已售件数",
+                "stockout_adjusted": "销量与库存修正"}
 
 
 def run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
-                   eta_visibility="confirmed", *, a_penalty=0.0, demand_visibility="requests"):
+                   eta_visibility="confirmed", *, a_penalty=0.0, demand_visibility="requests",
+                   a_priority=False):
     """返回新批次目录和错误提示。提交时重新检查工作簿，不依赖界面状态。"""
     if (any(type(v) not in (int, float) or not np.isfinite(v) for v in (target, penalty, a_penalty))
             or not 0 <= target <= 100
@@ -44,6 +46,8 @@ def run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
         args.extend(["--demand-visibility", demand_visibility])
     if a_penalty:
         args.extend(["--a-service-penalty", str(a_penalty)])
+    if a_priority:
+        args.append("--a-priority")
     if split:
         args.append("--split-bc")
     try:
@@ -60,10 +64,11 @@ def service_summary(cfg):
     base = cfg.get("service_penalty", 0)
     extra = cfg.get("a_service_penalty", 0)
     target = cfg.get("service_target", .9)
-    if not (base or extra):
+    if not (base or extra or cfg.get("a_priority")):
         return "本批 P3 · 服务保护关闭"
     note = "仅影响选单，不保证实际满足率。" if target else "目标为 0，影子价格不生效。"
-    return (f"本批 P3 · 目标 {target:.0%} · 全品类 £{base:.2f}/件 · A 类附加 £{extra:.2f}/件"
+    mode = "A 类优先 · " if cfg.get("a_priority") else ""
+    return (f"本批 P3 · {mode}目标 {target:.0%} · 全品类 £{base:.2f}/件 · A 类附加 £{extra:.2f}/件"
             f" · A 类合计 £{base + extra:.2f}/件。{note}")
 
 
@@ -187,6 +192,7 @@ def show_plan(st, folder, meta, weeks, orders):
     lines["service_target"] = cfg.get("service_target", .9)
     lines["service_penalty"] = cfg.get("service_penalty", 0.)
     lines["a_service_penalty"] = cfg.get("a_service_penalty", 0.)
+    lines["a_priority"] = cfg.get("a_priority", False)
     lines["seed"] = meta["detail_seed"]
     st.subheader("SKU 采购决策")
     st.caption("每行对应一种商品和一个供货渠道。库存与在途取自下单前，拆单时请勿重复加总。模拟到货日仅供事后复盘。")
@@ -201,6 +207,55 @@ def show_plan(st, folder, meta, weeks, orders):
                 f"{week.policy}_{date}_{meta['detail_seed']}.csv")
     st.download_button("导出当周采购清单", lines.to_csv(index=False).encode("utf-8-sig"),
                        filename, "text/csv")
+
+
+PANELS = {"frozen": "冻结名单 · 75%", "sample_1": "新商品组一 · 75%", "sample_2": "新商品组二 · 75%",
+          "spring": "春季窗口 · 75%", "budget_50": "紧预算 · 50%", "budget_100": "全预算 · 100%",
+          "supply": "B 渠道涨价与延迟 · 75%"}
+ARMS = {"fixed": "P1 固定目标", "sold_2": "P2 仅已售", "sold_3": "P3 仅已售",
+        "adjust_2": "P2 库存修正", "adjust_3": "P3 库存修正", "priority": "P3 修正 + A 类优先"}
+
+
+def resilience_table(path, panel, scene):
+    """只比较能够用成交与库存信息运行的策略。"""
+    table = pd.read_csv(path)
+    sub = table[(table.panel == panel) & (table.scenario == scene)]
+    rows = sub.set_index("arm", verify_integrity=True).loc[list(ARMS)]
+    if (not rows.n.eq(30).all() or not rows["fill"].between(0, 1).all()
+            or not rows.fill_a.between(0, 1).all() or not np.isfinite(rows.total_cost).all()):
+        raise ValueError("历史对照不完整")
+    return rows.rename(index=ARMS)
+
+
+def show_resilience(st, path):
+    st.caption("独立于上方批次。每组 30 个配对种子，使用同一家零售商的历史销量。采购与冲击均为模拟。")
+    left, right = st.columns(2)
+    panel = left.selectbox("复验条件", list(PANELS), format_func=PANELS.get)
+    scene = right.radio("供货冲击", ["S1", "S4"], index=1, horizontal=True, format_func=scenes.get)
+    try:
+        rows = resilience_table(path, panel, scene)
+    except (OSError, KeyError, ValueError, TypeError):
+        st.info("缺少完整的持续恢复对照，请核对 examples/resilience/summary.csv。")
+        return
+    min_a = st.slider("A 类平均满足率下限（%）", 0, 100, 85)
+    min_all = st.slider("整体平均满足率下限（%）", 0, 100, 60)
+    feasible = rows[(rows.fill_a >= min_a / 100) & (rows["fill"] >= min_all / 100)]
+    if feasible.empty:
+        st.warning("六种方案均未同时达到两个下限。")
+    else:
+        best = feasible.sort_values("total_cost").iloc[0]
+        st.write(f"满足两个下限的方案中，**{best.name}** 平均相关成本最低，约 £{best.total_cost:,.2f}。")
+    view = pd.DataFrame(index=rows.index)
+    view["成本 £"] = rows.total_cost.map("{:,.2f}".format)
+    view["整体"] = rows["fill"].map("{:.2%}".format)
+    view["A 类"] = rows.fill_a.map("{:.2%}".format)
+    view["首次达标"] = rows.recovered.astype(str) + "/30"
+    view["持续达标"] = rows.stable.astype(str) + "/30"
+    view["28 天内持续"] = rows.stable_28.map("{:.1%}".format)
+    view["前沿"] = rows.frontier.map({True: "是", False: "—"})
+    st.table(view.rename_axis("策略"))
+    st.caption("持续达标要求冲击后连续两个完整七日段各达到 95%。前沿上的方案无法在不牺牲另两项的条件下"
+               "进一步降低平均成本或提高任一满足率。筛选只比较历史均值，无法保证未来履约。")
 
 
 def main():
@@ -225,18 +280,19 @@ def main():
         visibility = st.selectbox("在途订单的到货信息", list(ETA_MODES), format_func=ETA_MODES.get)
         st.caption("默认下单后确认到货日。只见承诺日时，逾期未到的订单按已等待天数更新预计到货时间。")
         demand_visibility = st.selectbox("采购时可用的需求信息", list(DEMAND_MODES), format_func=DEMAND_MODES.get)
-        st.caption("默认可见完整历史请求。只见已售件数时，缺货导致的未成交数量不会进入预测；评价仍使用完整代理请求。")
+        st.caption("修正模式用此前 56 天有货日的平均销量估计售罄日需求。评价仍使用完整模拟请求。")
         target = st.slider("P3 规划期服务目标（%）", 0, 100, 90, 5)
         penalty = st.number_input("全品类影子价格（£/件）", 0.0, 100.0, 0.0, .5)
         a_penalty = st.number_input("A 类商品附加价（£/件）", 0.0, 100.0, 0.0, .5)
-        st.caption("A 类商品按两项之和计算超额缺货惩罚。两项均为 0 时，P3 服务目标不生效。"
-                   "影子价格只影响 P3 选单，不计入实际成本，也不保证达到目标。")
+        priority = st.checkbox("A 类优先选单", help="先尽量减少 A 类超出允许范围的预计缺货量，再优化规划成本。")
+        st.caption("未选优先且两项价格均为 0 时，P3 服务目标不生效。影子价格只影响选单，不保证实际履约。")
         split = st.checkbox("允许 B+C 拆单候选")
         run = st.form_submit_button("运行并保存到本地")
     if run:
         with st.spinner("正在检查输入并回放三种采购策略"):
             batch, error = run_experiment(source, skus, ratio, risk, reps, target, penalty, split,
-                                          visibility, a_penalty=a_penalty, demand_visibility=demand_visibility)
+                                          visibility, a_penalty=a_penalty, demand_visibility=demand_visibility,
+                                          a_priority=priority)
         if error:
             st.error(error)
         else:
@@ -259,6 +315,8 @@ def main():
     st.caption("本批到货信息 · " + ETA_MODES[cfg.get("eta_visibility", "confirmed")])
     if cfg.get("demand_visibility") == "fulfilled_only":
         st.caption("测试期仅用本策略已售数量更新预测和规划，满足率按完整请求评价。")
+    if cfg.get("demand_visibility") == "stockout_adjusted":
+        st.caption("销量与库存修正已启用。预测和规划只用历史销量与库存状态，评价仍用完整模拟请求。")
     st.caption(service_summary(cfg))
     if cfg.get("split_bc"):
         st.info("本批允许 P3 同时从 B 和 C 采购。")
@@ -296,12 +354,22 @@ def main():
         st.plotly_chart(chart)
         st.dataframe(report[["policy","n","total_cost","fill","fill_a","cost_p90","fill_p10","avg_inventory","recovered","censored"]],hide_index=True)
         st.caption("相关成本含持有费、缺货损失和采购溢价。恢复指事件结束后滚动七日满足率达到阈值，未恢复单列。")
+        if scene != "S0" and "stable" in report:
+            st.subheader("冲击后持续恢复")
+            stable = report.set_index("policy")[["stable_14", "stable_28", "stable", "stable_a"]].copy()
+            for col in ("stable_14", "stable_28"):
+                stable[col] = stable[col].map(lambda x: "随访不足" if pd.isna(x) else f"{x:.1%}")
+            stable.columns = ["14 天内", "28 天内", "全期达标次数", "A 类达标次数"]
+            st.table(stable)
+            st.caption(f"冲击结束后，连续两个完整七日段满足率均达到 {cfg['recovery_target']:.0%} 才确认恢复。")
         if (folder/"sensitivity.csv").is_file():
             with st.expander("固定对照实验 · S1 / 75% / P3（独立于上方筛选）"):
                 check = pd.read_csv(folder/"sensitivity.csv")
                 st.dataframe(check.groupby("variant")[["cost","fill","fill_a","delta_cost","delta_fill_pp"]].mean())
                 st.caption("按基准毛利统一估值，影子价格仅参与选单。")
         if folder == root/"examples"/"uci":
+            with st.expander("缺货修正与持续恢复 · 七组历史对照"):
+                show_resilience(st, root / "examples/resilience/summary.csv")
             with st.expander("A 类服务保护 · 冻结名单的历史对照"):
                 show_protection(st)
             with st.expander("跨情景复盘 · 全部预算与服务目标"):
