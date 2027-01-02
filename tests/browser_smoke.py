@@ -63,6 +63,22 @@ def check():
             page.get_by_text("平均相关成本最低", exact=False).first.wait_for()
             page.get_by_text("23/30", exact=True).first.wait_for()
             section.click()
+            retail = page.get_by_text("Kaufland 独立验证 · 整批采购与重点保供", exact=True)
+            retail.click()
+            table = page.locator("table").filter(has_text="零售商重点优先")
+            table.get_by_text("重点空架率", exact=True).wait_for()
+            assert "成本点" in table.inner_text() and "£" not in table.inner_text()
+            with (ROOT / "examples/kaufland/summary.csv").open(encoding="utf-8-sig") as f:
+                case = next(r for r in csv.DictReader(f) if r["panel"] == "pack"
+                            and r["scenario"] == "S4" and r["arm"] == "case_priority")
+            table.get_by_text(f"{float(case['fill_case']):.2%}", exact=True).first.wait_for()
+            assert table.locator("tbody tr").count() == 7
+            table.evaluate("node => node.scrollIntoView({block: 'center', behavior: 'instant'})")
+            table.screenshot(path=DEST/"kaufland.png", animations="disabled")
+            page.get_by_role("combobox", name="订货条件").click()
+            page.get_by_role("option", name="放宽为按件 · 75%").click()
+            table.get_by_text("92.40%", exact=True).first.wait_for()
+            retail.click()
             for title, name in [("库存健康","inventory"),("供应商表现","suppliers"),("周采购单","plan")]:
                 page.get_by_role("tab",name=title).click()
                 page.wait_for_timeout(600)

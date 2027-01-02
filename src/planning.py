@@ -1,7 +1,19 @@
-"""一周一次的采购决策。所有金额在求解前转换成便士。"""
+"""每周采购决策。求解器按百分之一货币单位或百分之一成本点计价。"""
 from dataclasses import dataclass
+import warnings
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
+
+
+@dataclass(frozen=True)
+class RetailRules:
+    pack: np.ndarray
+    display_min: np.ndarray
+    display_max: np.ndarray
+    storage: np.ndarray
+    priority: np.ndarray
+    pallet: np.ndarray
+    enforce_pack: bool
 
 
 @dataclass
@@ -19,6 +31,13 @@ class Market:
     capacity: np.ndarray
     normal_spend: float
     z: np.ndarray
+    retail: RetailRules | None = None
+
+    def overnight(self, closing):
+        """最后一维为商品，返回各商品每夜费用，单位与采购求解一致。"""
+        if self.retail is None:
+            return closing * self.hold
+        return np.maximum(0, closing - self.retail.display_max) * self.retail.storage * 100
 
 
 def market(sku, cfg):
@@ -53,8 +72,10 @@ def greedy(mode, m, position, fc, budget, caps, lead):
     q = np.zeros((len(position), 3), dtype=int)
     for i in ranking:
         need = max(0, int(target[i] - position[i]))
+        pack = m.retail.pack[i] if m.retail and m.retail.enforce_pack else 1
+        need = (need + pack - 1) // pack * pack
         for s in range(3):
-            qty = min(need, room[s], budget // m.unit[i, s])
+            qty = min(need, room[s], budget // m.unit[i, s]) // pack * pack
             q[i, s] = qty
             room[s] -= qty
             budget -= qty * m.unit[i, s]
@@ -94,11 +115,23 @@ def candidates(m, stock, incoming, fc, caps, lead, split_bc=False):
             q[:, 2] = np.minimum(short, total)
             q[:, 1] = total - q[:, 2]
             opt.append(q)
-    return np.minimum(np.stack(opt, axis=1), caps)
+    choices = np.stack(opt, axis=1)
+    if m.retail and m.retail.enforce_pack:
+        # 在估值和求解前按每条供货线生成整批候选。容量尾数不能拼单。
+        pack = m.retail.pack[:, None, None]
+        lots = (choices + pack - 1) // pack
+        # 拆单的快单优先占用整批，慢单补余量，避免不足一批的缺口被放大到两批。
+        total = (choices.sum(axis=2) + pack[:, :, 0] - 1) // pack[:, :, 0]
+        lots = np.minimum(lots, caps // pack)
+        for k in (2, 1, 0):
+            lots[:, :, k] = np.minimum(lots[:, :, k], total)
+            total -= lots[:, :, k]
+        return lots * pack
+    return np.minimum(choices, caps)
 
 
 def evaluate(options, m, stock, incoming, history, fc, lead, rng, draws,
-             target=.9, penalty=0.0, a_penalty=0.0, *, priority=False):
+             target=.9, penalty=0.0, a_penalty=0.0, *, priority=False, case_priority=False):
     """独立的 28 天前瞻抽样。每个方案共享需求、交期样本。"""
     n, k, _ = options.shape
     horizon = 28
@@ -117,7 +150,10 @@ def evaluate(options, m, stock, incoming, history, fc, lead, rng, draws,
     cum_q = (received.reshape(-1, 3).astype(float) @ options.reshape(-1, 3).T)
     net = net[:, :, :, None] + cum_q.reshape(draws, horizon, n, k)
     lost = np.maximum(0, -np.minimum.accumulate(net, axis=1))
-    holding = (net + lost).sum(axis=1).mean(axis=0) * m.hold[:, None]
+    if m.retail:
+        holding = m.overnight((net + lost).swapaxes(-1, -2)).sum(axis=1).mean(axis=0).T
+    else:
+        holding = (net + lost).sum(axis=1).mean(axis=0) * m.hold[:, None]
     shortage = lost[:, -1].mean(axis=0) * m.loss[:, None]
     premium = (options * (m.unit - m.cost[:, None])[:, None, :]).sum(axis=2)
     # 仅在选单时加入超出允许缺货量的影子价格（英镑/件）。
@@ -129,7 +165,8 @@ def evaluate(options, m, stock, incoming, history, fc, lead, rng, draws,
         slack = excess.mean(axis=0)
         shortage += 100 * rate * slack
         if priority:
-            return holding + shortage + premium, slack * (m.abc == "A")[:, None]
+            protected = m.retail.priority if case_priority else m.abc == "A"
+            return holding + shortage + premium, slack * protected[:, None]
     return holding + shortage + premium
 
 
@@ -139,11 +176,11 @@ def solve(options, scores, unit, budget, caps, backend="scipy", gap=.002, *, pri
     spend = (options * unit[:, None, :]).sum(axis=2)
     if budget == 0 or not np.any(options):
         return np.zeros(n, dtype=int), spend
-    # 第一阶段只比较 A 类预计超额缺货件数，预算不足时也有空单可行解。
+    # 第一阶段只比较受保护商品的预计超额缺货件数，预算不足时也有空单可行解。
     if priority is not None:
         first, _ = solve(options, priority, unit, budget, caps, backend, gap=0.)
         limit = priority[np.arange(n), first].sum()
-    # 高成本但能减少 A 类缺口的候选必须保留。
+    # 高成本但能减少目标缺口的候选必须保留。
     mask = np.zeros((n, k), dtype=bool)
     mask[:, 0] = True
     for i in range(n):
@@ -167,10 +204,20 @@ def solve(options, scores, unit, budget, caps, backend="scipy", gap=.002, *, pri
     # 最小化相对不下单的成本增量
     objective = scores[owner, col] - scores[owner, 0]
     if backend == "scipy":
-        res = milp(objective, integrality=1, bounds=Bounds(0, 1), constraints=[
-            LinearConstraint(groups.astype(float), 1, 1),
-            LinearConstraint(resources, -np.inf, limits)
-        ], options={"mip_rel_gap": gap})
+        def run_milp(**settings):
+            return milp(objective, integrality=1, bounds=Bounds(0, 1), constraints=[
+                LinearConstraint(groups.astype(float), 1, 1),
+                LinearConstraint(resources, -np.inf, limits)
+            ], options={"mip_rel_gap": gap, **settings})
+
+        res = run_milp()
+        if not res.success and res.status == 2 and priority is not None:
+            # 浮点服务上限很紧时，预求解可能误报不可行。先用第一阶段的整单证明可行。
+            witness = first[owner] == col
+            if (np.array_equal(owner[witness], np.arange(n))
+                    and (resources[:, witness].sum(axis=1) <= limits).all()):
+                warnings.warn("已验证第一阶段订单可行，关闭预求解复核同一模型", RuntimeWarning)
+                res = run_milp(presolve=False)
         if not res.success:
             raise RuntimeError("采购求解失败 " + res.message)
         chosen = res.x > .5
@@ -200,11 +247,14 @@ def solve(options, scores, unit, budget, caps, backend="scipy", gap=.002, *, pri
 
 def optimize(m, stock, incoming, fc, history, budget, caps, lead, seed, cfg, backend):
     options = candidates(m, stock, incoming, fc, caps, lead, cfg.get("split_bc", False))
-    protect = cfg.get("a_priority", False)
+    case = cfg.get("case_priority", False)
+    if case and (m.retail is None or cfg.get("a_priority")):
+        raise ValueError("案例优先需要零售主数据，且不能同时开启 A 类优先")
+    protect = cfg.get("a_priority", False) or case
     result = evaluate(options, m, stock, incoming, history, fc, lead,
                       np.random.default_rng(seed), cfg["planning_draws"],
                       cfg.get("service_target", .9), cfg.get("service_penalty", 0.0),
-                      cfg.get("a_service_penalty", 0.0), priority=protect)
+                      cfg.get("a_service_penalty", 0.0), priority=protect, case_priority=case)
     scores, priority = result if protect else (result, None)
     picks, costs = solve(options, scores, m.unit, budget, caps, backend, cfg["mip_gap"],
                          priority=priority)
