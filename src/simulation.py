@@ -94,6 +94,7 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
     ends = np.zeros_like(units)
     holds, losses, premiums, spend = np.zeros((4, horizon))
     ordered = np.zeros((n, 3), dtype=int)
+    lines = nonmultiple = 0
     log = {"inventory": [], "orders": [], "weeks": [], "candidates": []}
     specific = {"scenario": scenario, "budget_ratio": ratio_budget, "seed": seed, "policy": mode}
     for t in range(horizon):
@@ -144,6 +145,11 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
             paid = int((q * m.unit).sum())
             if paid > budget or (q < 0).any() or (q.sum(axis=0) > cap).any():
                 raise RuntimeError(f"采购越界 {row}")
+            if m.retail:
+                lines += np.count_nonzero(q)
+                nonmultiple += np.count_nonzero(q % m.retail.pack[:, None])
+                if m.retail.enforce_pack and nonmultiple:
+                    raise RuntimeError(f"未按商品订货倍数采购 {row}")
             ordered += q
             spend[t] = paid / 100
             premiums[t] = (q * (m.unit - m.cost[:, None])).sum() / 100
@@ -168,7 +174,7 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
         units[t] = np.minimum(stock, req)
         stock -= units[t]
         ends[t] = stock
-        holds[t] = stock @ m.hold / 100
+        holds[t] = (m.overnight(stock).sum() if m.retail else stock @ m.hold) / 100
         losses[t] = (req - units[t]) @ m.loss / 100
         if (stock < 0).any() or not np.array_equal(opening + arrived, units[t] + stock):
             raise RuntimeError("库存守恒校验失败")
@@ -190,6 +196,16 @@ def simulate(mode, scenario, ratio_budget, seed, data, cfg, backend, trace=False
         stockout_days=int((units < req).sum()), emergency=ratio(ordered[:, 2].sum(), ordered.sum()),
         ttr=ttr, recovery=state, end_stock=int(stock.sum()), end_inbound=int(remaining.sum()))
     stats.update(resilience(req, units, a, cfg, scenario))
+    if m.retail:
+        r = m.retail
+        key = r.priority
+        stats.update(order_lines=lines, nonmultiple_lines=nonmultiple,
+                     pallet_equivalent=(ordered.sum(axis=1) / r.pallet).sum(),
+                     below_min=(ends < r.display_min).mean(),
+                     priority_empty=(ends[:, key] == 0).mean(),
+                     priority_below_min=(ends[:, key] < r.display_min[key]).mean(),
+                     case_demand=int(req[:, key].sum()), case_filled=int(units[:, key].sum()),
+                     fill_case=ratio(units[:, key].sum(), req[:, key].sum()))
     # 从所有种子的实际需求和履约矩阵分组，不用首个种子的流水代表全样本。
     if groups is not None:
         for name in np.unique(groups):

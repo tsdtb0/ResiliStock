@@ -258,6 +258,55 @@ def show_resilience(st, path):
                "进一步降低平均成本或提高任一满足率。筛选只比较历史均值，无法保证未来履约。")
 
 
+RETAIL_ARMS = {**ARMS, "case_priority": "P3 修正 + 零售商重点优先"}
+RETAIL_PANELS = {"pack": "规定倍数 · 75%", "unit": "放宽为按件 · 75%",
+                 "budget_50": "规定倍数 · 50%", "budget_100": "规定倍数 · 100%",
+                 "storage_half": "规定倍数 · 仓储费减半", "storage_double": "规定倍数 · 仓储费加倍",
+                 "confirmed": "规定倍数 · 下单后确认到货日"}
+
+
+def retail_table(path, panel, scene):
+    data = pd.read_csv(path)
+    rows = data[(data.panel == panel) & (data.scenario == scene)]
+    rows = rows.set_index("arm", verify_integrity=True).loc[list(RETAIL_ARMS)]
+    rates = rows[["fill", "fill_case", "fill_other", "priority_empty", "nonmultiple_share"]]
+    if (not rows.n.eq(30).all() or not np.isfinite(rows.total_cost).all()
+            or not ((rates >= 0) & (rates <= 1)).all().all()
+            or (panel != "unit" and rows.nonmultiple.ne(0).any())):
+        raise ValueError("独立复验数据不完整或整批订单违规")
+    return rows
+
+
+def show_retail(st, path):
+    st.caption("独立的 2019 年 8–11 月销量，69 种按件商品，每组 30 个配对种子。"
+               "关账时重点商品库存为零的商品日计入空架率。采购、交期和中断均为模拟。")
+    panel = st.selectbox("订货条件", list(RETAIL_PANELS), format_func=RETAIL_PANELS.get)
+    if panel in ("pack", "unit"):
+        scene = st.radio("零售复验情景", ["S4", "S1", "S0"], horizontal=True, format_func=scenes.get)
+    else:
+        scene = "S4"
+        st.caption("敏感性对照只覆盖复合风险，未注明的预算为 75%。")
+    try:
+        rows = retail_table(path, panel, scene)
+    except (OSError, KeyError, TypeError, ValueError):
+        st.info("独立复验缺失或数据异常，请核对 examples/kaufland/summary.csv。")
+        return
+    rates = rows[["fill_case", "fill_other"]]
+    diff = rates.loc["case_priority"] - rates.loc["priority"]
+    st.caption(f"即使允许按件采购、最低价立即到货，仅周预算与期初库存就把整体满足率"
+               f"限制在 {rows.fill_ceiling.iloc[0]:.2%} 以内。实际还受交期、产能与商品结构限制。")
+    st.write(f"优先对象从销量 A 类改为零售商指定的三种商品后，**重点商品满足率变化 "
+             f"{100*diff.fill_case:+.2f} 个百分点**，其他商品变化 {100*diff.fill_other:+.2f} 个百分点。")
+    view = pd.DataFrame(index=rows.index)
+    for field, title in (("fill", "整体满足率"), ("fill_case", "重点满足率"), ("fill_other", "其他满足率"),
+                         ("priority_empty", "重点空架率"), ("nonmultiple_share", "非整批订单行")):
+        view[title] = rows[field].map("{:.2%}".format)
+    view["成本点"] = rows.total_cost.map("{:,.2f}".format)
+    st.table(view.rename(index=RETAIL_ARMS).rename_axis("策略"))
+    st.caption("参考售价统一设为每件 1 点，成本点只在本组内比较。按件组仅用于估计放宽约束的影响。"
+               "S4 的需求冲击仍施加在销量 A 类上。两种优先策略均以 90% 为规划目标，无法保证持续有货。")
+
+
 def main():
     import plotly.express as px
     import streamlit as st
@@ -265,7 +314,7 @@ def main():
     st.set_page_config(page_title="ResiliStock · 采购决策",layout="wide")
     st.caption("RESILISTOCK　 /　INVENTORY & PROCUREMENT")
     st.title("采购与库存决策")
-    st.caption("按周下单，按日回放。采购、库存和中断均为模拟。金额以英镑计。")
+    st.caption("按周下单，按日回放。采购、库存和中断均为模拟。主实验金额以英镑计。")
 
     st.sidebar.subheader("新实验")
     source = st.sidebar.radio("输入", ["demo", "uci"], horizontal=True,
@@ -370,6 +419,8 @@ def main():
         if folder == root/"examples"/"uci":
             with st.expander("缺货修正与持续恢复 · 七组历史对照"):
                 show_resilience(st, root / "examples/resilience/summary.csv")
+            with st.expander("Kaufland 独立验证 · 整批采购与重点保供"):
+                show_retail(st, root / "examples/kaufland/summary.csv")
             with st.expander("A 类服务保护 · 冻结名单的历史对照"):
                 show_protection(st)
             with st.expander("跨情景复盘 · 全部预算与服务目标"):

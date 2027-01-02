@@ -2,11 +2,13 @@
 
 Inventory and procurement optimization under supply disruptions and budget constraints, using Python, SQL, and operations research.
 
-**低价供应商暂停接单两周，预算又只能覆盖正常需求的 75%，该给哪些商品补货？** ResiliStock 用英国零售商的历史交易近似需求，对比固定目标、动态补货和多供应商联合选单，追踪每周订单怎样影响成本、供货与恢复速度。
+**低价供应商暂停接单两周，预算又只能覆盖正常需求的 75%，该给哪些商品补货？** ResiliStock 用英国零售商的历史交易近似需求，对比固定目标、动态补货和多供应商联合选单。另用 Kaufland 的独立日销量与补货规则检验订货倍数和重点保供的影响。
 
 [研究报告](docs/研究报告.md) · [真实数据回测](docs/真实数据回测.md) · [复现指南](docs/验证记录.md) · [文件索引](docs/文件索引.md)
 
 ## 主要结果
+
+**按销量划分的 A 类能代表业务重点吗？** Kaufland 的 69 种商品中，零售商指定的 3 种重点商品只有 2 种属于销量 A 类。在整批订货、75% 预算和复合冲击下，P3 将优先对象从 A 类改为指定商品，重点满足率从 **56.89% 提高到 86.18%**，其余商品从 **58.94% 降至 36.72%**。30 轮中只有 5 轮的重点满足率达到 90%。[独立验证与适用边界](docs/研究报告.md#独立零售数据验证) · [2,310 条回放](examples/kaufland/runs.csv) · [复跑方法](docs/验证记录.md#kaufland-独立数据复验)
 
 **只掌握销量与库存时，该选哪种补货策略？** 在早期冻结的 30 种商品上，2011 年秋季复合冲击、75% 预算下，修正缺货反馈后，P2 的平均相关成本为 £8,519.93，A 类满足率 90.32%。修正后的 P3 多满足 3.80 个百分点的整体需求，成本多 £824.89，A 类满足率低 21.13 个百分点。P3 有 23/30 轮短暂达标，连续两周达标的为 0/30。[七组复验与决策示例](docs/研究报告.md#用库存状态修正销量后如何选单) · [3,960 条逐轮记录](examples/resilience/runs.csv) · [复现与历史差异](docs/验证记录.md#库存修正与持续恢复)
 
@@ -43,6 +45,8 @@ python -m streamlit run dashboard/app.py
 
 在「策略比较」展开「缺货修正与持续恢复」，选择商品组和冲击，调整整体、A 类满足率下限，查看同时达标的最低平均成本方案。历史筛选与上方主实验独立。新实验可选「销量与库存修正」和「A 类优先选单」，默认设置保持不变。
 
+在同一页展开「Kaufland 独立验证」，可切换按件与整批下单、预算、仓储费和到货信息。该组成本用模拟点数表示，不能与 UCI 的英镑金额相加或换算。
+
 ## 复现实验
 
 在已激活的虚拟环境中执行。只用基础依赖即可运行默认的 SciPy / HiGHS 求解器。
@@ -56,7 +60,7 @@ python run.py --skus 3 --scenes S0 S1 --name smoke
 python review.py results/smoke
 ```
 
-**核对公开归档**　`python review.py --archive` 直接检查仓库中的十个样例，无需下载工作簿或重跑研究。指定 `python review.py --archive examples/resilience` 可单独核对库存修正研究。跨期和敏感性研究会读取同级目录的基准记录，请保留完整的 `examples/` 目录。程序对照元数据检查回放组合、成本与需求，复算对应的汇总和配对统计，并核对已有的审计错误数。ETA 对照仅有回放与配对记录。归档检查不能重建缺失的数据库流水，也不能证明原始交易或模拟假设正确。
+**核对公开归档**　`python review.py --archive` 直接检查仓库中的十一个样例，无需下载原表或重跑研究。指定 `python review.py --archive examples/kaufland` 可单独核对独立验证。跨期和敏感性研究会读取同级目录的基准记录，请保留完整的 `examples/` 目录。程序对照元数据检查回放组合、成本与需求，复算对应的汇总和配对统计，并核对已有的审计错误数。ETA 对照仅有回放与配对记录。归档检查不能重建缺失的数据库流水，也不能证明原始交易或模拟假设正确。
 
 **核对本地完整批次**　`python review.py results/smoke` 只读打开已完成批次的 `resilistock.db`，检查 SQLite 完整性，执行六项 SQL 审计，并对照 `run.json` 检查回放和汇总。库存与订单等明细核账覆盖首个种子。若仍有未合入的事务文件，请先正常关闭写入程序。两种入口均以退出码 0 表示通过，缺文件、审计异常或数据不符时返回非零退出码。
 
@@ -86,8 +90,10 @@ python -m src.eta_sensitivity --reps 30 --output results/eta_sensitivity
 
 - [src/](src/) 按训练期销售额和波动分层，比较 MA28、SES、Croston 和 SBA。每周在 28 天需求样本上评估采购候选，用 0-1 整数规划分配预算与供应能力，随后按日回放。详见[模型和假设](docs/业务与模型说明.md)及[参数依据](docs/参数依据.md)。
 - [config/](config/) 保存实验参数。[sql/](sql/) 提供索引、六项对账与业务查询。[数据字典](docs/数据字典.md)解释各表的粒度和字段。
-- [examples/](examples/) 保存 UCI 研究结果和原有的两批合成对照。[dashboard/](dashboard/) 提供离线模板与交互入口。[tests/](tests/) 覆盖数据、预测、选单、回放、导出与浏览器检查。
+- [examples/](examples/) 保存 UCI、Kaufland 研究结果和原有的两批合成对照。[dashboard/](dashboard/) 提供离线模板与交互入口。[tests/](tests/) 覆盖数据、预测、选单、回放、导出与浏览器检查。
 
 ## 数据归属
+
+Kaufland 与 Data Science Society 的 [Datathon 2020 零售补货案例](https://www.datasciencesociety.net/kaufland-case-2020/)提供独立日销量、商品主数据与业务规则。仓库发布汇总和模拟回放。采购价、供应商、预算和交付过程仍属实验设定，不能据此宣称企业实际节约。
 
 Chen, D. (2012). [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii). UCI Machine Learning Repository. [DOI 10.24432/C5CG6D](https://doi.org/10.24432/C5CG6D) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本项目筛选正向交易、去除跨表重叠日期、抽样商品并按日汇总。仓库仅发布衍生结果，原始工作簿和客户标识不随仓库分发。
